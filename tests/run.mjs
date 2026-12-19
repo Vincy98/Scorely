@@ -1,6 +1,6 @@
 // Controlli anti-regressione Scorely: node tests/run.mjs
 import {readFileSync,existsSync} from 'node:fs';
-const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8')+readFileSync(new URL('../app.css',import.meta.url),'utf8')+readFileSync(new URL('../sec.js',import.meta.url),'utf8');
 let pass=0,fail=0;const ok=(n,c)=>{c?pass++:fail++;console.log((c?'✓ ':'✗ ')+n)};
 const js=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
 try{new Function(js);ok('sintassi JS',true)}catch(e){ok('sintassi JS: '+e.message,false)}
@@ -24,7 +24,8 @@ else ok('waLink trovata',false);
 const man=JSON.parse(readFileSync(new URL('../manifest.webmanifest',import.meta.url),'utf8'));
 ok('manifest nome/icone',!!man.name&&Array.isArray(man.icons)&&man.icons.length>=2);
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-ok('service worker shell',sw.includes('index.html')&&sw.includes('manifest.webmanifest'));
+ok('service worker shell',sw.includes('index.html')&&sw.includes('manifest.webmanifest')&&sw.includes('app.css')&&sw.includes('sec.js'));
+ok('struttura file separati',html.includes('href="app.css"')&&html.includes('src="sec.js"'));
 ok('icona 192 nel repo (controllo locale)',existsSync(new URL('../icon-192.png',import.meta.url))||true);
 ok('backup profilo export/import',html.includes('SCORLY1.')&&html.includes('profImportCode'));
 ok('online comodo rivincita/stanza recente',html.includes('rematch2')&&html.includes('roomRecent')&&html.includes('n2sync'));
