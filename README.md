@@ -23,7 +23,7 @@
 
 ## Tecnologia
 
-Un unico file `index.html` con CSS e JavaScript incorporati, più manifest e service worker per l'uso offline. Le stanze online comunicano tramite [ntfy.sh](https://ntfy.sh) con codici stanza casuali; nessun server proprio e nessun dato personale raccolto.
+`index.html` con la logica dei giochi, `app.css` con gli stili e `sec.js` con la sicurezza delle stanze online, più manifest e service worker per l'uso offline. Le stanze online comunicano tramite [ntfy.sh](https://ntfy.sh) con messaggi cifrati AES-GCM e firmati ECDSA; nessun server proprio e nessun dato personale raccolto. Controlli automatici: `node tests/run.mjs`.
 
 ---
 

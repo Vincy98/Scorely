@@ -1,0 +1,28 @@
+/* Scorely: sicurezza stanze online (vedi commento nel file). */
+/*SEC-BEGIN*/
+/* Sicurezza stanze (tappa 5): i topic ntfy sono pubblici, quindi il codice
+   stanza NON compare piu' nel nome del topic (topic = hash del codice) e
+   ogni messaggio viaggia cifrato AES-GCM con chiave derivata dal codice
+   (HKDF-SHA256): chi osserva il topic senza codice non legge mani/azioni
+   ne' puo' falsificarle (tag di autenticazione). In piu' host e ospiti
+   firmano ECDSA P-256: la chiave pubblica dell'host viaggia in hi2/hello,
+   quella dell'ospite in join2/join; poi viene pinnata per uid/ruolo, cosi'
+   un partecipante non puo' impersonare un altro giocatore gia' entrato.
+   Limite onesto: chi possiede il codice stanza puo' entrare come nuovo
+   ospite; i vecchi codici da 6 caratteri restano deboli (30 bit). */
+const secEnc=new TextEncoder(),secDec=new TextDecoder();
+const secB64=b=>{let s='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+const secUnb64=s=>{const t=atob(s),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u};
+const secHash=s=>{let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (h2>>>0).toString(16).padStart(8,'0')+(h1>>>0).toString(16).padStart(8,'0')};
+const secTopic=(kind,code)=>'scorely'+kind+'-'+secHash(kind+'|'+code)+secHash(code+'|'+kind+'|scorely');
+const secKeys={};
+const secKeyFor=(kind,code)=>{const k=kind+'|'+code;if(!secKeys[k])secKeys[k]=crypto.subtle.importKey('raw',secEnc.encode(code),'HKDF',false,['deriveKey']).then(km=>crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:secEnc.encode('scorely-v1'),info:secEnc.encode(kind)},km,{name:'AES-GCM',length:256},false,['encrypt','decrypt']));return secKeys[k]};
+const secKeyPair=async()=>{const kp=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);return{priv:kp.privateKey,pub:secB64(await crypto.subtle.exportKey('spki',kp.publicKey))}};
+const secSignRaw=async(priv,raw)=>secB64(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},priv,secEnc.encode(raw)));
+const secVerifyRaw=async(pub,raw,sig)=>{try{if(!pub||!sig)return false;const k=await crypto.subtle.importKey('spki',secUnb64(pub),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,secUnb64(sig),secEnc.encode(raw))}catch(e){return false}};
+const secSeal=async(kind,code,obj,priv)=>{const raw=JSON.stringify(obj),iv=crypto.getRandomValues(new Uint8Array(12)),key=await secKeyFor(kind,code);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:secEnc.encode(kind)},key,secEnc.encode(raw));const env={e:1,iv:secB64(iv),ct:secB64(ct)};if(priv)env.sig=await secSignRaw(priv,raw);return JSON.stringify(env)};
+const secOpen=async(kind,code,msg)=>{try{const env=JSON.parse(msg);if(!env||env.e!==1||typeof env.iv!=='string'||typeof env.ct!=='string')return null;const key=await secKeyFor(kind,code);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:secUnb64(env.iv),additionalData:secEnc.encode(kind)},key,secUnb64(env.ct));const raw=secDec.decode(pt),d=JSON.parse(raw);return d&&typeof d==='object'&&!Array.isArray(d)?{d,raw,sig:typeof env.sig==='string'?env.sig:''}:null}catch(e){return null}};
+const secQueues={};
+const secPost=(kind,code,obj,priv,keepalive)=>{const k=kind+'|'+code;const run=async()=>{try{const body=await secSeal(kind,code,obj,priv);const r=await fetch(NTFY+secTopic(kind,code),{method:'POST',body,keepalive:!!keepalive});return r.ok}catch(e){return false}};secQueues[k]=(secQueues[k]||Promise.resolve()).then(run,run);return secQueues[k]};
+const secOn=(es,fn)=>{let q=Promise.resolve();es.onmessage=e=>{q=q.then(()=>fn(e)).catch(()=>{})}};
+/*SEC-END*/
