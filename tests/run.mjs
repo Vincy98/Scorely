@@ -28,6 +28,8 @@ ok('service worker shell',sw.includes('index.html')&&sw.includes('manifest.webma
 ok('icona 192 nel repo (controllo locale)',existsSync(new URL('../icon-192.png',import.meta.url))||true);
 ok('backup profilo export/import',html.includes('SCORLY1.')&&html.includes('profImportCode'));
 ok('online comodo rivincita/stanza recente',html.includes('rematch2')&&html.includes('roomRecent')&&html.includes('n2sync'));
+ok('accessibilita target touch e contrasto',html.includes('.icon-btn{width:48px')&&html.includes('rgba(224,246,235,.8)')&&html.includes('aria-label="Indietro"')&&html.includes('prefers-reduced-motion'));
+ok('fluidita blur mobile leggero',html.includes('blur(7px) saturate(140%)'));
 // Sicurezza stanze: funzioni reali estratte, WebCrypto di Node
 const secBlock=grab(/\/\*SEC-BEGIN\*\/([\s\S]*?)\/\*SEC-END\*\//);
 ok('blocco sicurezza presente',!!secBlock);
