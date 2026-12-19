@@ -27,4 +27,5 @@ const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 ok('service worker shell',sw.includes('index.html')&&sw.includes('manifest.webmanifest'));
 ok('icona 192 nel repo (controllo locale)',existsSync(new URL('../icon-192.png',import.meta.url))||true);
 ok('backup profilo export/import',html.includes('SCORLY1.')&&html.includes('profImportCode'));
+ok('online comodo rivincita/stanza recente',html.includes('rematch2')&&html.includes('roomRecent')&&html.includes('n2sync'));
 console.log(`\n${pass} passati, ${fail} falliti`);process.exit(fail?1:0);

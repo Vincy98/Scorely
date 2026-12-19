@@ -854,6 +854,8 @@ if(!favs.length&&!others.length)return `<section class="sec"><div class="grid"><
 return `${favs.length?`<section class="sec"><h3>⭐ Preferiti</h3><div class="grid">${favs.map(cardHTML).join('')}</div></section>`:''}
 <section class="sec"><h3>${favs.length?'Tutti i giochi':'Scegli il gioco'}</h3><div class="grid">${others.map(cardHTML).join('')}<div class="add-card" data-action="add" role="button" tabindex="0" aria-label="Crea un nuovo gioco">+<span>Nuovo gioco</span></div></div></section>`;
 }
+const lastRoom=()=>{try{const d=JSON.parse(localStorage.getItem('scorely_last_room')||'null');return d&&/^[A-Z2-9]{6,10}$/.test(d.code||'')?d:null}catch(e){return null}};
+const saveLastRoom=(code,game)=>{try{localStorage.setItem('scorely_last_room',JSON.stringify({code,game,ts:Date.now()}))}catch(e){}};
 function recentHTML(){
 const seen=new Set(),ids=[];
 for(const l of state.log){if(!seen.has(l.sportId)&&getSport(l.sportId)){seen.add(l.sportId);ids.push(l.sportId)}if(ids.length>=6)break}
@@ -879,7 +881,7 @@ ${resume}
 <input id="myName" class="search" maxlength="20" placeholder="Il tuo nome" value="${esc(savedName())}" autocomplete="off">
 ${state.onlSeats?`<div class="sc-info">${esc(getSport(state.onlSeats.id).name)} · quanti giocatori?</div><div class="seg">${so.map(n=>`<button class="seg-btn ${state.onlSeats.n===n?'on':''}" data-action="n2pick" data-v="${n}">${n}</button>`).join('')}</div><div class="sk-b"><button class="seg-btn" data-action="n2go">➕ Crea stanza</button><button class="seg-btn" data-action="roomCancel">✕ Annulla</button></div>`
 :state.onlPick?`<div class="sc-info">Scegli il gioco:</div><div class="sk-b"><span class="sk-l">🎲 Tavolo · 2 giocatori</span>${['tris','forza4','dama','scacchi','othello'].map(id=>`<button class="seg-btn" data-action="roomMake" data-v="${id}">${esc(getSport(id).name)}</button>`).join('')}</div><div class="sk-b"><span class="sk-l">🃏 Carte & multiplayer</span>${Object.keys(N2GAMES).map(id=>`<button class="seg-btn" data-action="roomMake2" data-v="${id}">${esc(getSport(id).name)}${N2GAMES[id].max>2?' · '+N2GAMES[id].max+'👤':''}</button>`).join('')}<button class="seg-btn" data-action="roomCancel">✕</button></div>`
-:`<div class="join" style="padding:0;margin:0"><input id="roomCode" maxlength="10" placeholder="Codice stanza" autocomplete="off" autocapitalize="characters"><button data-action="roomJoin">Entra</button></div><button class="cta" data-action="roomNew">➕ Crea una stanza</button>`}
+:`${lastRoom()?`<button class="btn ghost" data-action="roomRecent">↩️ Rientra nella stanza recente ${lastRoom().code}${lastRoom().game?' · '+esc(getSport(lastRoom().game).name):''}</button>`:''}<div class="join" style="padding:0;margin:0"><input id="roomCode" maxlength="10" placeholder="Codice stanza" autocomplete="off" autocapitalize="characters"><button data-action="roomJoin">Entra</button></div><button class="cta" data-action="roomNew">➕ Crea una stanza</button>`}
 </div>
 ${recentHTML()}<h2 class="sec-h" id="segnapunti">🏅 Segnapunti sport e tutti i giochi</h2><input id="q" class="search" type="search" aria-label="Cerca un gioco" placeholder="🔍 Cerca un gioco…" value="${esc(state.q)}" autocomplete="off">
 <div class="cats">${[['tutti','Tutti'],['carte','🃏 Carte'],['tavolo','🎲 Tavolo'],['sport','🏅 Sport']].map(([v,l])=>`<button class="cat ${state.cat===v?'on':''}" data-action="cat" data-v="${v}">${l}</button>`).join('')}</div>
@@ -992,12 +994,14 @@ const a=el.dataset.action,id=el.dataset.id;
 if(N2.on&&N2.role==='guest'&&el.closest('#pg')){
 if(a==='skSel'){const i=+el.dataset.i,k=N2.sel.indexOf(i);if(k>=0)N2.sel.splice(k,1);else N2.sel.push(i);if(pg.sk)pg.sk.sel=N2.sel.slice();pgDraw();return}
 if(N2_SEND[pg.game]&&N2_SEND[pg.game][a]){if(!N2.started){toast('Attendi l’avvio della partita');return}N2.sendAct(a,el.dataset);return}
-if(a==='pgNew'){toast('Solo l’host può avviare una nuova mano');return}
+if(a==='pgNew'){if(pg.over){N2.pub({t:'rematch2'});toast('🔁 Rivincita chiesta all’host…')}else toast('Solo l’host può avviare una nuova mano');return}
 if(a==='pgMode'){toast('In stanza la modalità è bloccata');return}
 if(a==='vars'){toast('Solo l’host cambia le varianti');return}
 }
 switch(a){
 case 'noop':break;
+case 'roomRecent':{const r=lastRoom();if(r)netJoin(r.code);break}
+case 'n2sync':if(N2.on&&N2.role==='guest'){N2.pub({t:N2.started?'sync2':'join2',name:myName()});toast('🔄 Rientro richiesto: sincronizzo…')}break;
 case 'scrollTo':{const t=document.getElementById(el.dataset.v);if(t)t.scrollIntoView({behavior:'smooth',block:'start'});break}
 case 'home':state.screen='home';state.sheet=false;save();render();break;
 case 'open':openSport(id);break;
@@ -1419,7 +1423,7 @@ function pgFrame(inner,extra){
 const s=getSport(state.match.sportId);
 return `<div class="pg-top"><button data-action="pgClose">✕</button><b>${esc(s.name)}</b><span class="tbtns"><button data-action="mus" class="${MUS.on?'':'off'}">🎵</button><button data-action="snd" class="${SND.on?'':'off'}">${SND.on?'🔊':'🔇'}</button></span></div>
 <div class="pg-body">${pgScoreHTML()}${pgTimerHTML()}${inner}<p class="pg-msg">${turnMsg()}</p></div>
-<div class="pg-bar">${extra||''}${V('app','hints')?`<button class="mini" data-action="coach">💡</button>`:''}<button class="mini" data-action="rules">📖</button><button class="mini" data-action="vars">🎛</button><button class="mini" data-action="settings">⚙️</button>${pgModeSel()}<button class="mini go" data-action="pgNew">${['monopoli','solitario','memory'].includes(pg.game)?'↻ Nuova partita':'↻ Nuova mano'}</button></div>`;
+<div class="pg-bar">${extra||''}${V('app','hints')?`<button class="mini" data-action="coach">💡</button>`:''}<button class="mini" data-action="rules">📖</button><button class="mini" data-action="vars">🎛</button><button class="mini" data-action="settings">⚙️</button>${pgModeSel()}<button class="mini go" data-action="pgNew">${pg.over&&pg.mode==='online'?'🔁 Rivincita':['monopoli','solitario','memory'].includes(pg.game)?'↻ Nuova partita':'↻ Nuova mano'}</button></div>`;
 }
 function pgDrawGrid(){
 const el=document.getElementById('pg'),m=state.match;if(!el||!m)return;
@@ -1526,7 +1530,7 @@ state.screen='match';state.sheet=false;save();render();
 N2.on=true;N2.role='host';N2.started=false;N2.game=id;N2.seats=n;pg.game=id;
 openPg();pg.mode='online';pg.me=0;N2.host(n);
 }
-function netHost(){const m=state.match;if(!m||!ONLINE[m.sportId])return;closeNet();net.code=newCode();net.role='host';net.ready=false;pg.me=0;pg.msg='In attesa dell’avversario…';netSub(netOn);netPub({t:'hello',sportId:m.sportId,name:m.names[0],goal:m.goal});pgDraw()}
+function netHost(){const m=state.match;if(!m||!ONLINE[m.sportId])return;closeNet();net.code=newCode();net.role='host';net.ready=false;pg.me=0;pg.msg='In attesa dell’avversario…';saveLastRoom(net.code,m.sportId);netSub(netOn);netPub({t:'hello',sportId:m.sportId,name:m.names[0],goal:m.goal});pgDraw()}
 function netJoin(raw){
 const code=cleanCode(raw);if(!code){alert('Il codice ha 10 caratteri.');return}
 if(N2.on||N2.prep)N2.close();
@@ -1583,8 +1587,8 @@ state.match=createMatch(s,state.setup);state.match.names=N2.names.map((x,i)=>x||
 state.screen='match';state.sheet=false;save();render();
 const es=new EventSource(NTFY+'scorelym-'+N2.code+'/sse?since=latest');N2.es=es;
 es.onopen=()=>{N2.conn=true;pgDraw()};es.onerror=()=>{N2.conn=false;pgDraw()};
-es.onmessage=e=>{const p=parseNtfy(e);if(!p)return;const d=p.d;if(!isUid(d.u)||d.u===N2.uid||!validSeq(d.n)||!['join2','act','sync2','bye2','emo','seek2'].includes(d.t))return;const k=d.u+d.n;if(N2.seen[k])return;N2.seen[k]=1;N2.lastSeen=N2.lastSeen||{};N2.lastSeen[d.u]=Date.now();N2.hostOn(d)};
-N2.announce();clearInterval(N2.hiTimer);N2.hiTimer=setInterval(()=>N2.announce(),4000);N2.saveRoom();
+es.onmessage=e=>{const p=parseNtfy(e);if(!p)return;const d=p.d;if(!isUid(d.u)||d.u===N2.uid||!validSeq(d.n)||!['join2','act','sync2','bye2','emo','seek2','rematch2'].includes(d.t))return;const k=d.u+d.n;if(N2.seen[k])return;N2.seen[k]=1;N2.lastSeen=N2.lastSeen||{};N2.lastSeen[d.u]=Date.now();N2.hostOn(d)};
+saveLastRoom(N2.code,N2.game);N2.announce();clearInterval(N2.hiTimer);N2.hiTimer=setInterval(()=>N2.announce(),4000);N2.saveRoom();
 pgDraw();toast('🌐 Stanza creata: condividi il codice!');
 };
 N2.hostOn=function(d){
@@ -1605,6 +1609,7 @@ if(vok[d.a]&&!vok[d.a].includes(d.v))return;
 if(d.a==='ykPick'&&!YC.some(c=>c[0]===d.v))return;
 if(d.a==='unColor'&&(!Number.isInteger(d.i)||d.i<0||d.i>3))return;
 n2dispatch(d,s)}
+else if(d.t==='rematch2'){if(N2.uids[d.u]!==undefined&&N2.started){toast('🔁 Rivincita!');N2.ended=false;pgNew()}}
 else if(d.t==='sync2'){if(N2.uids[d.u]!==undefined)N2.queueView(true)}
 else if(d.t==='bye2'){
 const s=N2.uids[d.u];if(s===undefined)return;
@@ -1651,7 +1656,7 @@ if(Number.isInteger(d.sh.seq)){if(d.sh.seq<=(N2.lastViewSeq||0))return;N2.lastVi
 if(typeof d.sh.msg!=='string')d.sh.msg='';else d.sh.msg=d.sh.msg.slice(0,300);
 d.sh.n=d.sh.n.map((n,i)=>cleanName(n,'Giocatore '+(i+1)));
 try{n2apply(d.sh,priv)}catch(_){}};
-N2.pub({t:'join2',name:myName()});
+saveLastRoom(code,hi.game);N2.pub({t:'join2',name:myName()});
 N2.joinTimer=setInterval(()=>{if(!N2.on||N2.role!=='guest'||N2.seatKnown||N2.started){clearInterval(N2.joinTimer);N2.joinTimer=null;return}if(++N2.joinTries>24){clearInterval(N2.joinTimer);N2.joinTimer=null;toast('La stanza non risponde. Riprova.');N2.close();closePg();state.screen='home';render();return}N2.pub({t:'join2',name:myName()})},2500);
 pgDraw();toast('🌐 Entrato nella stanza '+code);SFX.join();musStart();
 };
@@ -1710,8 +1715,8 @@ const el=document.getElementById('pg');if(!el||!state.match)return;
 const s=getSport(pg.game),g=N2GAMES[pg.game];let body;
 if(N2.prep&&!N2.on){const o=Array.from({length:g.max-g.min+1},(_,i)=>g.min+i);
 body=`<div class="sc-info">Quanti giocatori in stanza?</div><div class="seg">${o.map(n=>`<button class="seg-btn ${N2.prepN===n?'on':''}" data-action="n2seats" data-v="${n}">${n}</button>`).join('')}</div><button class="cta" style="max-width:600px" data-action="n2host">🌐 Crea stanza</button><div class="n2hint">Condividi il codice: gli amici entrano dalla home con “Entra”.</div>`}
-else if(N2.role==='host'){body=`<div class="sc-info">Codice stanza</div><div class="live-code">${N2.code}</div>${netShareBtns()}<div class="n2hint">Tocca “Invita su WhatsApp”, scegli la chat e invia: gli amici entrano toccando il link.</div><div class="n2r">${N2.names.map((n,i)=>`<span class="${i===0?'me':N2.cpu[i]?'wait':''}">${i===0?'👑 ':''}${esc(n||'Posto '+(i+1)+' · libero')}</span>`).join('')}</div>${N2.started?'':`<button class="cta" style="max-width:600px" data-action="n2start">▶ Avvia partita (${N2.humans()} giocatori)</button><div class="n2hint">Servono almeno 2 umani. Chi esce viene sostituito dal computer.</div>`}`}
-else{body=`<div class="sc-info">Stanza ${N2.code} · ${esc(s.name)}</div><div class="n2r">${(N2.rosterNames||[]).map((n,i)=>`<span class="${i===N2.seat?'me':n?'':'wait'}">${esc(n||'Libero')}</span>`).join('')}</div><div class="n2hint"><span class="n2dot"></span>${N2.started?'Sincronizzo la partita…':N2.seatKnown?'In attesa che l’host avvii…':'Entro nella stanza…'}</div>`}
+else if(N2.role==='host'){body=`<div class="sc-info">Codice stanza</div><div class="live-code">${N2.code}</div>${netShareBtns()}<div class="n2hint">Tocca “Invita su WhatsApp”, scegli la chat e invia: gli amici entrano toccando il link.</div><div class="n2r">${N2.names.map((n,i)=>`<span class="${i===0?'me':N2.cpu[i]?'wait':''}">${i===0?'👑 ':N2.cpu[i]?'⏳ ':'🟢 '}${esc(n||'Posto '+(i+1)+' · in attesa')}</span>`).join('')}</div>${N2.started?'':`<button class="cta" style="max-width:600px" data-action="n2start">▶ Avvia partita (${N2.humans()} giocatori)</button><div class="n2hint">Servono almeno 2 umani. Chi esce viene sostituito dal computer.</div>`}`}
+else{body=`<div class="sc-info">Stanza ${N2.code} · ${esc(s.name)}</div><div class="n2r">${(N2.rosterNames||[]).map((n,i)=>`<span class="${i===N2.seat?'me':n?'':'wait'}">${esc(n||'Libero')}</span>`).join('')}</div><div class="n2hint"><span class="n2dot"></span>${N2.hostLeft?'⚪ Host uscito':N2.conn===false?'🟡 Connessione instabile':N2.started?'🟢 Connesso · sincronizzo la partita…':N2.seatKnown?'🟢 Connesso · in attesa che l’host avvii…':'⏳ Entro nella stanza…'}</div><button class="btn ghost" data-action="n2sync">🔄 Rientra / risincronizza</button>`}
 el.innerHTML=`<div class="pg-top"><button data-action="pgClose">✕</button><b>${esc(s.name)} · Online</b><span class="tbtns"><button data-action="snd">${SND.on?'🔊':'🔇'}</button></span></div><div class="pg-body">${body}</div><div class="pg-bar"><button class="mini" data-action="rules">📖 Regole</button>${N2.on?'':'<button class="mini" data-action="pgMode" data-v="easy">✕ Annulla</button>'}<button class="mini" data-action="pgClose">✕ Esci</button></div>`;
 };
 const N2_VIEW={
