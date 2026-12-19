@@ -558,3 +558,18 @@ body.lefty .trumpmini{left:auto;right:0}
 .feat{overflow:visible}
 }
 @media(min-width:1400px){.grid{grid-template-columns:repeat(6,1fr)}}
+.nghand{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px auto;max-width:720px}
+.ngc{background:none;border:0;padding:0;cursor:pointer;width:62px}
+.ngc .tc{width:62px}
+.ngc.sel{transform:translateY(-12px);outline:3px solid #5fe0a0;border-radius:10px}
+.ngmid{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;margin:8px 0}
+.ngpile{background:none;border:0;cursor:pointer;width:62px;color:inherit;font-weight:700}
+.ngpile .tc{width:62px}
+.ngpile2{display:flex;gap:6px;justify-content:center;min-height:88px;align-items:center}
+.ngpile2 .tc{width:62px}
+.nginfo{text-align:center}
+.ngbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.ngmelds{display:flex;flex-direction:column;gap:6px;max-width:720px;margin:6px auto}
+.ngmeld{display:flex;gap:4px;align-items:center;flex-wrap:wrap;background:rgba(255,255,255,.08);border-radius:12px;padding:6px}
+.ngmeld .tc{width:44px}
+.ngjoker{font-size:44px;text-align:center;background:#fffdf7;border-radius:8px;padding:18px 0}

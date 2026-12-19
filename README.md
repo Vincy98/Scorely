@@ -6,10 +6,10 @@
 
 ## Cosa puoi fare
 
-- **29 giochi giocabili** contro il computer o in compagnia: Scopa, Cirulla, Scopone scientifico, Briscola, Tressette, Scala 40, Ramino, Uno, Skyjo, Cuori, Poker, Blackjack, Baccarat, Rubamazzetto, Sette e mezzo, Solitario, Monopoli, Backgammon, Scacchi, Dama, Othello, Forza 4, Tris, Battaglia navale, Domino, Yahtzee, Tombola, Memory e Non t'arrabbiare.
+- **35 giochi giocabili** contro il computer o in compagnia: Scopa, Cirulla, Scopone scientifico, Briscola, Tressette, Scala 40, Ramino, Uno, Skyjo, Cuori, Poker, Blackjack, Baccarat, Rubamazzetto, Sette e mezzo, Solitario, Monopoli, Backgammon, Scacchi, Dama, Othello, Forza 4, Tris, Battaglia navale, Domino, Yahtzee, Tombola, Memory, Non t'arrabbiare, Gin Rummy, Presidente, Pesca, Asino, Uomo nero e Burraco (semplificato).
 - **Stanze online con codice** (2–8 giocatori): crea una stanza, condividi il codice o il link WhatsApp e gioca con gli amici in tempo reale. Online anche Blackjack, Sette e mezzo e Baccarat al tavolo col banco, Rubamazzetto e Memory. I posti liberi possono essere coperti dal computer.
 - **Diretta spettatori**: condividi un codice e chi vuole può guardare la partita in corso.
-- **Segnapunti per 64 sport e giochi** (padel, tennis, calcio, biliardo e molti altri), con set, tie-break, timer, cronologia e condivisione del risultato come immagine.
+- **Segnapunti per 72 sport e giochi** (padel, tennis, calcio, biliardo e molti altri), con set, tie-break, timer, cronologia e condivisione del risultato come immagine.
 - **Profilo locale** con nome e avatar emoji, livelli, XP, vittorie, serie di giorni e obiettivi da sbloccare. Nessun account: tutto resta sul tuo dispositivo.
 - **Funziona offline**: Scorely è una PWA installabile — aggiungila alla schermata Home e usala come un'app, anche senza connessione (le stanze online richiedono internet).
 - Temi grafici, suoni, musica d'ambiente, vibrazione, varianti di regole per ogni gioco e statistiche personali.
@@ -23,7 +23,7 @@
 
 ## Tecnologia
 
-`index.html` con la logica dei giochi, `app.css` con gli stili e `sec.js` con la sicurezza delle stanze online, più manifest e service worker per l'uso offline. Le stanze online comunicano tramite [ntfy.sh](https://ntfy.sh) con messaggi cifrati AES-GCM e firmati ECDSA; nessun server proprio e nessun dato personale raccolto. Controlli automatici: `node tests/run.mjs`.
+`index.html` con la logica dei giochi, `app.css` con gli stili e `giochi.js` con i nuovi giochi, `sec.js` con la sicurezza delle stanze online, più manifest e service worker per l'uso offline. Le stanze online comunicano tramite [ntfy.sh](https://ntfy.sh) con messaggi cifrati AES-GCM e firmati ECDSA; nessun server proprio e nessun dato personale raccolto. Controlli automatici: `node tests/run.mjs`.
 
 ---
 
