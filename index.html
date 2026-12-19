@@ -167,6 +167,7 @@ body[data-th="carta"] .btn.danger{color:#8c1220}
 .recent::-webkit-scrollbar{display:none}
 .recent button{flex:none;display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;border:1px solid var(--stroke);background:rgba(128,128,128,.12);color:var(--text);font-family:inherit;font-weight:650;font-size:13px;cursor:pointer}
 .recent button:active{transform:scale(.95)}
+.quicknav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.quicknav button{min-height:52px;border-radius:18px;border:1px solid var(--stroke);background:rgba(128,128,128,.14);color:var(--text);font-family:inherit;font-weight:750;font-size:13px;cursor:pointer;padding:8px 4px}.quicknav button:active{transform:scale(.97)}.sec-h{margin:18px 2px 8px;font-size:17px}
 @media(max-width:600px){.glass{backdrop-filter:blur(10px) saturate(150%);-webkit-backdrop-filter:blur(10px) saturate(150%)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:360px){.grid{grid-template-columns:repeat(2,1fr)}.side{min-height:200px}.side .big{font-size:54px}}
@@ -870,16 +871,17 @@ return `<div class="page">${welcomeHTML()}
 <div class="hero-act"><button data-action="stats" title="Progressi" aria-label="Progressi">${ICONS.chart}</button><button data-action="settings" title="Impostazioni" aria-label="Impostazioni">${ICONS.gear}</button><button data-action="snd" class="${SND.on?'':'off'}" title="Audio" aria-label="Attiva o disattiva audio">${SND.on?'🔊':'🔇'}</button></div></header>
 <div class="prof glass" data-action="stats"><div class="lvl">${lv}</div><div class="prof-t"><b>${savedAvatar()?savedAvatar()+' ':''}${esc(savedName()||'Ospite')} · livello ${lv}</b><div class="xpbar"><i style="width:${Math.min(100,Math.round(cur/need*100))}%"></i></div><small>${cur}/${need} XP · ${PROG.wins} vittorie · ${Object.keys(PROG.ach).length}/${ACH.length} obiettivi</small></div><div class="streak">🔥 ${PROG.streak}</div></div>
 ${resume}
-<div class="feat">${feat.map(([id,n,d,c1,c2,e])=>`<div class="fcardb" data-action="open" data-id="${id}" style="--f1:${c1};--f2:${c2}"><span class="fi">${e}</span><b>${n}</b><small>${d}</small></div>`).join('')}</div>
+<nav class="quicknav" aria-label="Sezioni principali"><button data-action="scrollTo" data-v="gioca-subito">🎮 Gioca subito</button><button data-action="roomNew">🌐 Gioca online</button><button data-action="scrollTo" data-v="segnapunti">🏅 Segnapunti sport</button></nav>
+<h2 class="sec-h" id="gioca-subito">🎮 Gioca subito</h2><div class="feat">${feat.map(([id,n,d,c1,c2,e])=>`<div class="fcardb" data-action="open" data-id="${id}" style="--f1:${c1};--f2:${c2}"><span class="fi">${e}</span><b>${n}</b><small>${d}</small></div>`).join('')}</div>
 <div class="join glass"><input id="liveCode" maxlength="10" placeholder="Codice diretta" autocomplete="off" autocapitalize="characters"><button data-action="watch">📡 Guarda</button></div>
-<div class="onl glass"><b>🌐 Stanze online</b>
+<h2 class="sec-h" id="gioca-online">🌐 Gioca online</h2><div class="onl glass"><b>🌐 Stanze online</b>
 <div class="n2hint" style="max-width:none;text-align:left">2–8 giocatori · carte a ventaglio con drag &amp; drop · posti liberi coperti dal computer</div>
 <input id="myName" class="search" maxlength="20" placeholder="Il tuo nome" value="${esc(savedName())}" autocomplete="off">
 ${state.onlSeats?`<div class="sc-info">${esc(getSport(state.onlSeats.id).name)} · quanti giocatori?</div><div class="seg">${so.map(n=>`<button class="seg-btn ${state.onlSeats.n===n?'on':''}" data-action="n2pick" data-v="${n}">${n}</button>`).join('')}</div><div class="sk-b"><button class="seg-btn" data-action="n2go">➕ Crea stanza</button><button class="seg-btn" data-action="roomCancel">✕ Annulla</button></div>`
 :state.onlPick?`<div class="sc-info">Scegli il gioco:</div><div class="sk-b"><span class="sk-l">🎲 Tavolo · 2 giocatori</span>${['tris','forza4','dama','scacchi','othello'].map(id=>`<button class="seg-btn" data-action="roomMake" data-v="${id}">${esc(getSport(id).name)}</button>`).join('')}</div><div class="sk-b"><span class="sk-l">🃏 Carte & multiplayer</span>${Object.keys(N2GAMES).map(id=>`<button class="seg-btn" data-action="roomMake2" data-v="${id}">${esc(getSport(id).name)}${N2GAMES[id].max>2?' · '+N2GAMES[id].max+'👤':''}</button>`).join('')}<button class="seg-btn" data-action="roomCancel">✕</button></div>`
 :`<div class="join" style="padding:0;margin:0"><input id="roomCode" maxlength="10" placeholder="Codice stanza" autocomplete="off" autocapitalize="characters"><button data-action="roomJoin">Entra</button></div><button class="cta" data-action="roomNew">➕ Crea una stanza</button>`}
 </div>
-${recentHTML()}<input id="q" class="search" type="search" aria-label="Cerca un gioco" placeholder="🔍 Cerca un gioco…" value="${esc(state.q)}" autocomplete="off">
+${recentHTML()}<h2 class="sec-h" id="segnapunti">🏅 Segnapunti sport e tutti i giochi</h2><input id="q" class="search" type="search" aria-label="Cerca un gioco" placeholder="🔍 Cerca un gioco…" value="${esc(state.q)}" autocomplete="off">
 <div class="cats">${[['tutti','Tutti'],['carte','🃏 Carte'],['tavolo','🎲 Tavolo'],['sport','🏅 Sport']].map(([v,l])=>`<button class="cat ${state.cat===v?'on':''}" data-action="cat" data-v="${v}">${l}</button>`).join('')}</div>
 <div id="gameSections">${gameSectionsHTML()}</div>
 ${logHTML()}</div>`;
@@ -996,6 +998,7 @@ if(a==='vars'){toast('Solo l’host cambia le varianti');return}
 }
 switch(a){
 case 'noop':break;
+case 'scrollTo':{const t=document.getElementById(el.dataset.v);if(t)t.scrollIntoView({behavior:'smooth',block:'start'});break}
 case 'home':state.screen='home';state.sheet=false;save();render();break;
 case 'open':openSport(id);break;
 case 'fav':toggleFav(id);break;
