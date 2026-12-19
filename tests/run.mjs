@@ -28,4 +28,25 @@ ok('service worker shell',sw.includes('index.html')&&sw.includes('manifest.webma
 ok('icona 192 nel repo (controllo locale)',existsSync(new URL('../icon-192.png',import.meta.url))||true);
 ok('backup profilo export/import',html.includes('SCORLY1.')&&html.includes('profImportCode'));
 ok('online comodo rivincita/stanza recente',html.includes('rematch2')&&html.includes('roomRecent')&&html.includes('n2sync'));
+// Sicurezza stanze: funzioni reali estratte, WebCrypto di Node
+const secBlock=grab(/\/\*SEC-BEGIN\*\/([\s\S]*?)\/\*SEC-END\*\//);
+ok('blocco sicurezza presente',!!secBlock);
+(async()=>{
+try{
+const S=new Function(secBlock+';return{secTopic,secSeal,secOpen,secKeyPair,secVerifyRaw}')();
+const code='ABCDEFGHJK';
+ok('topic senza codice stanza',!S.secTopic('m',code).includes(code)&&S.secTopic('m',code)!==S.secTopic('s',code));
+const kp=await S.secKeyPair(),kp2=await S.secKeyPair();
+const env=await S.secSeal('m',code,{t:'act',u:'UID12345',n:1,i:3},kp.priv);
+ok('payload cifrato senza testo in chiaro',!env.includes('act')&&!env.includes('UID12345'));
+const open=await S.secOpen('m',code,env);
+ok('decifratura roundtrip',!!open&&open.d.t==='act'&&open.d.i===3);
+ok('firma valida',await S.secVerifyRaw(kp.pub,open.raw,open.sig));
+ok('firma di altro giocatore rifiutata',!(await S.secVerifyRaw(kp2.pub,open.raw,open.sig)));
+ok('codice sbagliato rifiutato',(await S.secOpen('m','ZZZZZZZZZZ',env))===null);
+const tampered=env.replace(/"ct":"(.)/,(m,c)=>'"ct":"'+(c==='A'?'B':'A'));
+ok('payload manomesso rifiutato',(await S.secOpen('m',code,tampered))===null);
+ok('canale diverso rifiutato',(await S.secOpen('s',code,env))===null);
+}catch(e){ok('sicurezza stanze: '+e.message,false)}
 console.log(`\n${pass} passati, ${fail} falliti`);process.exit(fail?1:0);
+})();
