@@ -1234,11 +1234,39 @@ const finiteNum=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<
 /* I messaggi online arrivano da topic pubblici: mai fidarsi della forma.
    parseNtfy scarta payload enormi o non-oggetto; le singole funzioni
    validano poi tipo, mittente e campi prima di usarli. */
-const parseNtfy=e=>{try{const ev=JSON.parse(e.data);if(ev.event!=='message'||typeof ev.message!=='string'||ev.message.length>20000)return null;const d=JSON.parse(ev.message);return d&&typeof d==='object'&&!Array.isArray(d)?{ev,d}:null}catch(_){return null}};
+const parseNtfy=async(e,kind,code)=>{try{const ev=JSON.parse(e.data);if(ev.event!=='message'||typeof ev.message!=='string'||ev.message.length>20000)return null;const o=await secOpen(kind,code,ev.message);return o?{ev,d:o.d,raw:o.raw,sig:o.sig}:null}catch(_){return null}};
+/*SEC-BEGIN*/
+/* Sicurezza stanze (tappa 5): i topic ntfy sono pubblici, quindi il codice
+   stanza NON compare piu' nel nome del topic (topic = hash del codice) e
+   ogni messaggio viaggia cifrato AES-GCM con chiave derivata dal codice
+   (HKDF-SHA256): chi osserva il topic senza codice non legge mani/azioni
+   ne' puo' falsificarle (tag di autenticazione). In piu' host e ospiti
+   firmano ECDSA P-256: la chiave pubblica dell'host viaggia in hi2/hello,
+   quella dell'ospite in join2/join; poi viene pinnata per uid/ruolo, cosi'
+   un partecipante non puo' impersonare un altro giocatore gia' entrato.
+   Limite onesto: chi possiede il codice stanza puo' entrare come nuovo
+   ospite; i vecchi codici da 6 caratteri restano deboli (30 bit). */
+const secEnc=new TextEncoder(),secDec=new TextDecoder();
+const secB64=b=>{let s='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+const secUnb64=s=>{const t=atob(s),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u};
+const secHash=s=>{let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (h2>>>0).toString(16).padStart(8,'0')+(h1>>>0).toString(16).padStart(8,'0')};
+const secTopic=(kind,code)=>'scorely'+kind+'-'+secHash(kind+'|'+code)+secHash(code+'|'+kind+'|scorely');
+const secKeys={};
+const secKeyFor=(kind,code)=>{const k=kind+'|'+code;if(!secKeys[k])secKeys[k]=crypto.subtle.importKey('raw',secEnc.encode(code),'HKDF',false,['deriveKey']).then(km=>crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:secEnc.encode('scorely-v1'),info:secEnc.encode(kind)},km,{name:'AES-GCM',length:256},false,['encrypt','decrypt']));return secKeys[k]};
+const secKeyPair=async()=>{const kp=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);return{priv:kp.privateKey,pub:secB64(await crypto.subtle.exportKey('spki',kp.publicKey))}};
+const secSignRaw=async(priv,raw)=>secB64(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},priv,secEnc.encode(raw)));
+const secVerifyRaw=async(pub,raw,sig)=>{try{if(!pub||!sig)return false;const k=await crypto.subtle.importKey('spki',secUnb64(pub),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,secUnb64(sig),secEnc.encode(raw))}catch(e){return false}};
+const secSeal=async(kind,code,obj,priv)=>{const raw=JSON.stringify(obj),iv=crypto.getRandomValues(new Uint8Array(12)),key=await secKeyFor(kind,code);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:secEnc.encode(kind)},key,secEnc.encode(raw));const env={e:1,iv:secB64(iv),ct:secB64(ct)};if(priv)env.sig=await secSignRaw(priv,raw);return JSON.stringify(env)};
+const secOpen=async(kind,code,msg)=>{try{const env=JSON.parse(msg);if(!env||env.e!==1||typeof env.iv!=='string'||typeof env.ct!=='string')return null;const key=await secKeyFor(kind,code);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:secUnb64(env.iv),additionalData:secEnc.encode(kind)},key,secUnb64(env.ct));const raw=secDec.decode(pt),d=JSON.parse(raw);return d&&typeof d==='object'&&!Array.isArray(d)?{d,raw,sig:typeof env.sig==='string'?env.sig:''}:null}catch(e){return null}};
+const secQueues={};
+const secPost=(kind,code,obj,priv,keepalive)=>{const k=kind+'|'+code;const run=async()=>{try{const body=await secSeal(kind,code,obj,priv);const r=await fetch(NTFY+secTopic(kind,code),{method:'POST',body,keepalive:!!keepalive});return r.ok}catch(e){return false}};secQueues[k]=(secQueues[k]||Promise.resolve()).then(run,run);return secQueues[k]};
+const secOn=(es,fn)=>{let q=Promise.resolve();es.onmessage=e=>{q=q.then(()=>fn(e)).catch(()=>{})}};
+/*SEC-END*/
+
 const liveLink=()=>location.href.split('#')[0]+'#live='+live.code;
 const wdur=m=>(m.winner!==null||m.paused)?m.dur:m.dur+(Date.now()-watch.recv);
 function snapshot(){const m=state.match;let mm=null,sp=null;if(m){mm=Object.assign({},m);delete mm.history;mm.dur=elapsed(m);const s=getSport(m.sportId);sp={id:s.id,name:s.name,icon:s.icon,c1:s.c1,c2:s.c2,mode:s.mode,cat:s.cat}}return {t:'s',m:mm,sport:sp}}
-function publish(){if(!live.on)return;try{fetch(NTFY+'scorely-'+live.code,{method:'POST',body:JSON.stringify(snapshot())}).catch(()=>{})}catch(e){}}
+function publish(){if(!live.on)return;secPost('live',live.code,snapshot())}
 function broadcast(){if(!live.on)return;clearTimeout(live.timer);const m=state.match;live.timer=setTimeout(publish,m&&m.winner!==null?0:700)}
 function startLive(){live.code=newCode();live.on=true;publish()}
 function stopLive(){clearTimeout(live.timer);live.on=false;live.code='';render()}
@@ -1282,9 +1310,9 @@ dur:finiteNum(m.dur,0,86400000)?m.dur:0}};
 function joinWatch(code){
 code=cleanCode(code);if(!code){alert('Il codice ha 10 caratteri.');return}
 leaveWatch(true);watch.code=code;watch.snap=null;watch.status='connecting';watch.hint=false;state.screen='watch';render();
-const es=new EventSource(NTFY+'scorely-'+code+'/sse?since=latest');watch.es=es;
+const es=new EventSource(NTFY+secTopic('live',code)+'/sse?since=latest');watch.es=es;
 es.onopen=()=>{watch.status='live';if(state.screen==='watch')render()};
-es.onmessage=e=>{const p=parseNtfy(e);if(!p)return;const snap=safeSnapshot(p.d);if(!snap)return;watch.snap=snap;watch.recv=p.ev.time?p.ev.time*1000:Date.now();watch.status='live';if(state.screen==='watch')render()};
+secOn(es,async e=>{const p=await parseNtfy(e,'live',code);if(!p)return;const snap=safeSnapshot(p.d);if(!snap)return;watch.snap=snap;watch.recv=p.ev.time?p.ev.time*1000:Date.now();watch.status='live';if(state.screen==='watch')render()});
 es.onerror=()=>{watch.status='connecting';if(state.screen==='watch')render()};
 setTimeout(()=>{if(watch.es===es&&!watch.snap){watch.hint=true;if(state.screen==='watch')render()}},8000);
 }
@@ -1467,7 +1495,7 @@ if(firstLook||pg._tpKey===key){pg._tpKey=key;return}
 pg._tpKey=key;turnPop(txt,sub);
 }
 /* ONLINE 2P */
-const net={es:null,code:'',role:'',seq:0,seen:{},ready:false,conn:true,left:false};
+const net={es:null,code:'',role:'',seq:0,seen:{},ready:false,conn:true,left:false,myKey:null,myPub:'',peerPub:'',keyReady:null};
 const ONLINE={tris:1,forza4:1,dama:1,scacchi:1,othello:1};
 const savedName=()=>{try{return (localStorage.getItem('scorely_name')||'').trim().slice(0,20)}catch(e){return ''}};
 const AVATARS=['🦊','🐺','🦁','🐯','🐼','🐸','🦉','🐙','🦄','🐲','🤖','👾','🎩','🕶️','👑','🔥','⚡','🍀','🎲','🃏'];
@@ -1483,19 +1511,23 @@ return `<div class="overlay"><div class="win-card glass" style="max-width:340px"
 const netBadge=()=>N2.on?N2.badge():(pg.mode!=='online'||!net.ready)?'':net.left?'⚪':net.conn===false?'🟡':'🟢';
 const turnMsg=()=>(N2.on&&N2.pending)?'⏳ Mossa inviata…':(pg.msg?esc(pg.msg):'')||(pg.mode==='online'?(pg.turn===pg.me?'🟢 Tocca a te!':'⏳ Aspetta '+esc(pgName(pg.turn))+'…'):'Tocca a '+esc(pgName(pg.turn)));
 const netReact=()=>(pg.mode==='online'&&(net.ready||(N2.on&&N2.started))&&!net.left&&!N2.hostLeft)?'<div class="sk-b">'+['👍','😂','😮','🔥','🤝'].map(e=>`<button class="seg-btn" data-action="react" data-v="${e}">${e}</button>`).join('')+'</div>':'';
-function netPub(o){if(!net.code)return;try{fetch(NTFY+'scorelyg-'+net.code,{method:'POST',body:JSON.stringify(Object.assign({r:net.role,n:++net.seq},o))}).catch(()=>{})}catch(e){}}
+const netMakeKey=()=>{net.myKey=null;net.myPub='';net.peerPub='';net.keyReady=secKeyPair().then(k=>{net.myKey=k.priv;net.myPub=k.pub}).catch(()=>{});return net.keyReady};
+function netPub(o){if(!net.code)return;const msg=Object.assign({r:net.role,n:++net.seq},o);if(o.t==='hello'||o.t==='join')msg.pk=net.myPub;(net.keyReady||Promise.resolve()).then(()=>{if(o.t==='hello'||o.t==='join')msg.pk=net.myPub;secPost('g',net.code,msg,net.myKey)})}
 function netSub(fn){
-const es=new EventSource(NTFY+'scorelyg-'+net.code+'/sse?since=all');net.es=es;
+const code=net.code;const es=new EventSource(NTFY+secTopic('g',code)+'/sse?since=all');net.es=es;
 es.onopen=()=>{net.conn=true;if(document.getElementById('pg'))pgDraw()};
 es.onerror=()=>{net.conn=false;if(document.getElementById('pg'))pgDraw()};
-es.onmessage=e=>{const p=parseNtfy(e);if(!p)return;const d=p.d;if(!['host','guest'].includes(d.r)||d.r===net.role||!validSeq(d.n)||!['hello','join','mv','new','emo','bye'].includes(d.t))return;const k=d.r+d.n;if(net.seen[k])return;net.seen[k]=1;fn(d)};
+secOn(es,async e=>{const p=await parseNtfy(e,'g',code);if(!p)return;const d=p.d;if(!['host','guest'].includes(d.r)||d.r===net.role||!validSeq(d.n)||!['hello','join','mv','new','emo','bye'].includes(d.t))return;const k=d.r+d.n;if(net.seen[k])return;
+if(d.t==='hello'||d.t==='join'){if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;if(net.peerPub&&net.peerPub!==d.pk)return;net.peerPub=d.pk}
+else if(!(await secVerifyRaw(net.peerPub,p.raw,p.sig)))return;
+net.seen[k]=1;fn(d)});
 }
 function closeNet(){if(net.code&&net.ready)netPub({t:'bye'});try{net.es&&net.es.close()}catch(e){}net.es=null;net.code='';net.role='';net.ready=false;net.seq=0;net.seen={};net.conn=true;net.left=false}
 if(typeof addEventListener==='function'){
 addEventListener('pagehide',e=>{
 if(e&&e.persisted)return; /* in bfcache: tornera', non e' un abbandono */
-if(net.code&&net.ready){try{navigator.sendBeacon(NTFY+'scorelyg-'+net.code,JSON.stringify({r:net.role,n:++net.seq,t:'bye'}))}catch(_){}}
-if(N2.on&&N2.code){try{navigator.sendBeacon(NTFY+'scorelym-'+N2.code,JSON.stringify({u:N2.uid,n:++N2.seq,t:'bye2'}))}catch(_){}}
+if(net.code&&net.ready)secPost('g',net.code,{r:net.role,n:++net.seq,t:'bye'},net.myKey,true);
+if(N2.on&&N2.code)secPost('m',N2.code,{u:N2.uid,n:++N2.seq,t:'bye2'},N2.myKey,true);
 });
 const n2Wake=()=>{if(document.hidden)return;
 if(N2.on&&N2.role==='host'){N2.announce();if(N2.started){N2.pub({t:'roster2',roster:N2.roster(),seats:N2.seats,started:true});N2.queueView(true)}}
@@ -1530,11 +1562,11 @@ state.screen='match';state.sheet=false;save();render();
 N2.on=true;N2.role='host';N2.started=false;N2.game=id;N2.seats=n;pg.game=id;
 openPg();pg.mode='online';pg.me=0;N2.host(n);
 }
-function netHost(){const m=state.match;if(!m||!ONLINE[m.sportId])return;closeNet();net.code=newCode();net.role='host';net.ready=false;pg.me=0;pg.msg='In attesa dell’avversario…';saveLastRoom(net.code,m.sportId);netSub(netOn);netPub({t:'hello',sportId:m.sportId,name:m.names[0],goal:m.goal});pgDraw()}
+function netHost(){const m=state.match;if(!m||!ONLINE[m.sportId])return;closeNet();netMakeKey();net.code=newCode();net.role='host';net.ready=false;pg.me=0;pg.msg='In attesa dell’avversario…';saveLastRoom(net.code,m.sportId);netSub(netOn);netPub({t:'hello',sportId:m.sportId,name:m.names[0],goal:m.goal});pgDraw()}
 function netJoin(raw){
 const code=cleanCode(raw);if(!code){alert('Il codice ha 10 caratteri.');return}
 if(N2.on||N2.prep)N2.close();
-closeNet();net.code=code;net.role='guest';
+closeNet();netMakeKey();net.code=code;net.role='guest';
 netSub(d=>{if(d.t==='hello'&&!net.ready){N2.discCancel();startGuest(d)}else netOn(d)});
 N2.discover(code);toast('Cerco la stanza…');
 pgST(()=>{if(net.code===code&&!net.ready&&!N2.on){toast('Stanza non trovata: controlla il codice e che l’host tenga Scorely aperto');closeNet();N2.discCancel()}},25000);
@@ -1554,11 +1586,12 @@ else if(d.t==='emo'&&isReaction(d.e)){toast(pgName(1-pg.me)+': '+d.e);vib(30)}
 else if(d.t==='bye'){net.left=true;pg.over=true;pg.msg='L’avversario ha lasciato la partita';pgDraw()}
 }
 /* N2 */
-const N2={on:false,role:'',code:'',uid:'',seat:0,seats:2,names:[],cpu:[],uids:{},started:false,es:null,esS:null,discEs:null,seq:0,seen:{},conn:true,ended:false,hostLeft:false,hostUid:'',prep:false,prepN:0,game:'',joinAt:0,lastViewAt:0,prevTurn:-1,prevSc:0,prevTurnH:-1,prevScH:0,pending:false,ptmo:null,qt:null,lastHash:'',sel:[],rosterNames:[],rosterUids:[],gotView:false,seatKnown:false,joinTries:0,joinTimer:null,turnEnds:0,hiTimer:null,seekTimer:null,seekUid:''};
+const N2={on:false,role:'',code:'',uid:'',seat:0,seats:2,names:[],cpu:[],uids:{},started:false,es:null,esS:null,discEs:null,seq:0,seen:{},conn:true,ended:false,hostLeft:false,hostUid:'',prep:false,prepN:0,game:'',joinAt:0,lastViewAt:0,prevTurn:-1,prevSc:0,prevTurnH:-1,prevScH:0,pending:false,ptmo:null,qt:null,lastHash:'',sel:[],rosterNames:[],rosterUids:[],gotView:false,seatKnown:false,joinTries:0,joinTimer:null,turnEnds:0,hiTimer:null,seekTimer:null,seekUid:'',myKey:null,myPub:'',hostPub:'',pubKeys:{},keyReady:null};
 const n2uid=()=>secureCode(16);
-N2.reset=function(){try{N2.es&&N2.es.close()}catch(e){}try{N2.esS&&N2.esS.close()}catch(e){}N2.discCancel();clearInterval(N2.joinTimer);clearInterval(N2.hiTimer);clearTimeout(N2.qt);clearTimeout(N2.ptmo);Object.assign(N2,{on:false,role:'',code:'',uid:'',seat:0,seats:2,names:[],cpu:[],uids:{},started:false,es:null,esS:null,seq:0,seen:{},conn:true,ended:false,hostLeft:false,hostUid:'',prep:false,joinAt:0,lastViewAt:0,prevTurn:-1,prevSc:0,prevTurnH:-1,prevScH:0,pending:false,lastHash:'',sel:[],rosterNames:[],rosterUids:[],gotView:false,seatKnown:false,joinTries:0,joinTimer:null,turnEnds:0,hiTimer:null,seekUid:''})};
+N2.reset=function(){try{N2.es&&N2.es.close()}catch(e){}try{N2.esS&&N2.esS.close()}catch(e){}N2.discCancel();clearInterval(N2.joinTimer);clearInterval(N2.hiTimer);clearTimeout(N2.qt);clearTimeout(N2.ptmo);Object.assign(N2,{on:false,role:'',code:'',uid:'',seat:0,seats:2,names:[],cpu:[],uids:{},started:false,es:null,esS:null,seq:0,seen:{},conn:true,ended:false,hostLeft:false,hostUid:'',prep:false,joinAt:0,lastViewAt:0,prevTurn:-1,prevSc:0,prevTurnH:-1,prevScH:0,pending:false,lastHash:'',sel:[],rosterNames:[],rosterUids:[],gotView:false,seatKnown:false,joinTries:0,joinTimer:null,turnEnds:0,hiTimer:null,seekUid:'',myKey:null,myPub:'',hostPub:'',pubKeys:{},keyReady:null})};
 N2.close=function(){if(N2.role==='host'){try{localStorage.removeItem('scorely_room')}catch(e){}}if(!N2.on&&!N2.prep){N2.reset();return}if(N2.on&&N2.code)N2.pub({t:'bye2'});N2.reset()};
-N2.pub=function(o){if(!N2.code)return Promise.resolve(false);try{return fetch(NTFY+'scorelym-'+N2.code,{method:'POST',body:JSON.stringify(Object.assign({u:N2.uid,n:++N2.seq},o))}).then(r=>r.ok).catch(()=>false)}catch(e){return Promise.resolve(false)}};
+N2.makeKey=function(){N2.myKey=null;N2.myPub='';N2.keyReady=secKeyPair().then(k=>{N2.myKey=k.priv;N2.myPub=k.pub}).catch(()=>{});return N2.keyReady};
+N2.pub=function(o){if(!N2.code)return Promise.resolve(false);const msg=Object.assign({u:N2.uid,n:++N2.seq},o);const signed=o.t!=='seek2';return (N2.keyReady||Promise.resolve()).then(()=>{if(o.t==='hi2'||o.t==='join2')msg.pk=N2.myPub;return secPost('m',N2.code,msg,signed?N2.myKey:null)})};
 /* hi2 NON e' piu' un colpo solo: se il POST fallisce o iOS lo abortisce
    mentre l'host passa a WhatsApp per invitare, l'ospite non scopriva mai
    la stanza ("Stanza non trovata"). Ora si ripubblica finche' si aspetta,
@@ -1567,27 +1600,31 @@ N2.announce=function(){if(N2.on&&N2.role==='host'&&!N2.started)N2.pub({t:'hi2',g
 N2.saveRoom=function(){try{if(N2.on&&N2.role==='host'&&!N2.started)localStorage.setItem('scorely_room',JSON.stringify({code:N2.code,game:N2.game,seats:N2.seats,uid:N2.uid,names:N2.names,cpu:N2.cpu,uids:N2.uids,goal:state.match?state.match.goal:0,ts:Date.now()}));else localStorage.removeItem('scorely_room')}catch(e){}};
 N2.badge=()=>!N2.on?'':N2.hostLeft?'⚪':N2.conn===false?'🟡':'🟢';
 N2.humans=()=>N2.cpu.filter(c=>!c).length;
-N2.roster=()=>Array.from({length:N2.seats},(_,i)=>({u:Object.keys(N2.uids).find(k=>N2.uids[k]===i)||'',name:N2.names[i]||''}));
+N2.roster=()=>Array.from({length:N2.seats},(_,i)=>{const u=Object.keys(N2.uids).find(k=>N2.uids[k]===i)||'';return{u,name:N2.names[i]||'',pk:i===0?N2.myPub:(N2.pubKeys[u]||'')}});
 N2.discCancel=function(){try{N2.discEs&&N2.discEs.close()}catch(e){}N2.discEs=null;clearInterval(N2.seekTimer);N2.seekTimer=null};
-N2.discover=function(code){N2.discCancel();const es=new EventSource(NTFY+'scorelym-'+code+'/sse?since=all');N2.discEs=es;
-N2.seekUid=n2uid();const seek=()=>{try{fetch(NTFY+'scorelym-'+code,{method:'POST',body:JSON.stringify({u:N2.seekUid,n:Date.now()%1000000000,t:'seek2'})}).catch(()=>{})}catch(e){}};
+N2.discover=function(code){N2.discCancel();const es=new EventSource(NTFY+secTopic('m',code)+'/sse?since=all');N2.discEs=es;
+N2.seekUid=n2uid();const seek=()=>{secPost('m',code,{u:N2.seekUid,n:Date.now()%1000000000,t:'seek2'})};
 seek();N2.seekTimer=setInterval(seek,3000);
-es.onmessage=e=>{const p=parseNtfy(e);if(!p)return;const d=p.d;
+secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;
 if(d.t!=='hi2'||N2.on||!isUid(d.u)||!validSeq(d.n))return;
+if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;
 const g=N2GAMES[d.game];if(!g||!Number.isInteger(d.seats)||d.seats<g.min||d.seats>g.max)return;
 d.host=cleanName(d.host,'Host');d.goal=finiteNum(d.goal,0,100000)?d.goal:0;
-N2.discEs=null;N2.guestJoin(d,code,es)}};
+N2.discEs=null;N2.guestJoin(d,code,es)});};
 N2.host=function(n,sv){
 const s=getSport(pg.game),oldGoal=state.match?state.match.goal:0;
-closeNet();N2.reset();
+closeNet();N2.reset();N2.makeKey();
 N2.on=true;N2.role='host';N2.started=false;N2.game=pg.game;N2.seats=n;N2.uid=sv?sv.uid:n2uid();N2.code=sv?sv.code:newCode();
 N2.cpu=sv&&Array.isArray(sv.cpu)&&sv.cpu.length===n?sv.cpu.slice():Array.from({length:n},(_,i)=>i!==0);N2.names=sv&&Array.isArray(sv.names)&&sv.names.length===n?sv.names.slice():Array.from({length:n},(_,i)=>i===0?(savedName()||'Host'):'');N2.uids=sv&&sv.uids&&typeof sv.uids==='object'?sv.uids:{[N2.uid]:0};
 state.setup={sportId:s.id,goal:oldGoal||(s.goals||[])[0]||0,players:n,play:'play',setsToWin:2,target:11};
 state.match=createMatch(s,state.setup);state.match.names=N2.names.map((x,i)=>x||'Computer '+(i+1));
 state.screen='match';state.sheet=false;save();render();
-const es=new EventSource(NTFY+'scorelym-'+N2.code+'/sse?since=latest');N2.es=es;
+const code=N2.code;const es=new EventSource(NTFY+secTopic('m',code)+'/sse?since=latest');N2.es=es;
 es.onopen=()=>{N2.conn=true;pgDraw()};es.onerror=()=>{N2.conn=false;pgDraw()};
-es.onmessage=e=>{const p=parseNtfy(e);if(!p)return;const d=p.d;if(!isUid(d.u)||d.u===N2.uid||!validSeq(d.n)||!['join2','act','sync2','bye2','emo','seek2','rematch2'].includes(d.t))return;const k=d.u+d.n;if(N2.seen[k])return;N2.seen[k]=1;N2.lastSeen=N2.lastSeen||{};N2.lastSeen[d.u]=Date.now();N2.hostOn(d)};
+secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;if(!isUid(d.u)||d.u===N2.uid||!validSeq(d.n)||!['join2','act','sync2','bye2','emo','seek2','rematch2'].includes(d.t))return;const k=d.u+d.n;if(N2.seen[k])return;
+if(d.t==='join2'){if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;if(N2.pubKeys[d.u]&&N2.pubKeys[d.u]!==d.pk)return;N2.pubKeys[d.u]=d.pk}
+else if(d.t!=='seek2'&&!(await secVerifyRaw(N2.pubKeys[d.u],p.raw,p.sig)))return;
+N2.seen[k]=1;N2.lastSeen=N2.lastSeen||{};N2.lastSeen[d.u]=Date.now();N2.hostOn(d)});
 saveLastRoom(N2.code,N2.game);N2.announce();clearInterval(N2.hiTimer);N2.hiTimer=setInterval(()=>N2.announce(),4000);N2.saveRoom();
 pgDraw();toast('🌐 Stanza creata: condividi il codice!');
 };
@@ -1638,15 +1675,19 @@ N2.pub({t:'start2',game:N2.game,seats:N2.seats,names:N2.names,cpu:N2.cpu,roster:
 };
 N2.guestJoin=function(hi,code,es){
 try{net.es&&net.es.close()}catch(e){}net.es=null;net.code='';net.ready=false;N2.reset();
-N2.on=true;N2.role='guest';N2.game=hi.game;N2.seats=hi.seats;N2.code=code;N2.uid=n2uid();N2.hostUid=hi.u;N2.joinAt=Date.now();
+N2.on=true;N2.role='guest';N2.game=hi.game;N2.seats=hi.seats;N2.code=code;N2.uid=n2uid();N2.hostUid=hi.u;N2.hostPub=hi.pk||'';N2.makeKey();N2.joinAt=Date.now();
 N2.lastHostAt=Date.now();N2.rosterNames=Array.from({length:hi.seats},(_,i)=>i===0?(hi.host||'Host'):'');
 const s=getSport(hi.game);state.setup={sportId:hi.game,goal:hi.goal||(s.goals||[])[0]||0,players:hi.seats,play:'play',setsToWin:2,target:11};
 state.match=createMatch(s,state.setup);state.match.names=N2.rosterNames.map(x=>x||'…');
 state.screen='match';state.sheet=false;save();render();openPg();pg.mode='online';pg.me=0;N2.es=es;
 es.onopen=()=>{N2.conn=true;pgDraw()};es.onerror=()=>{N2.conn=false;pgDraw()};
-es.onmessage=e=>{const p=parseNtfy(e);if(!p)return;const d=p.d;if(!isUid(d.u)||d.u===N2.uid||!validSeq(d.n)||!['roster2','full2','start2','bye2','emo','hi2'].includes(d.t))return;if(p.ev.time&&p.ev.time*1000<N2.joinAt-3000)return;const k=d.u+d.n;if(N2.seen[k])return;N2.seen[k]=1;if(d.u===N2.hostUid)N2.lastHostAt=Date.now();N2.guestOn(d)};
-const esS=new EventSource(NTFY+'scorelyms-'+code+'/sse?since=latest');N2.esS=esS;
-esS.onmessage=e=>{const p=parseNtfy(e);if(!p)return;const d=p.d;if(d.t!=='v2'||!N2.started)return;
+secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;if(!isUid(d.u)||d.u===N2.uid||!validSeq(d.n)||!['roster2','full2','start2','bye2','emo','hi2'].includes(d.t))return;if(p.ev.time&&p.ev.time*1000<N2.joinAt-3000)return;const k=d.u+d.n;if(N2.seen[k])return;
+if(d.u===N2.hostUid){if(!(await secVerifyRaw(N2.hostPub,p.raw,p.sig)))return}
+else if(d.t==='emo'){if(!(await secVerifyRaw(N2.pubKeys[d.u],p.raw,p.sig)))return}
+else return;
+N2.seen[k]=1;if(d.u===N2.hostUid)N2.lastHostAt=Date.now();N2.guestOn(d)});
+const esS=new EventSource(NTFY+secTopic('s',code)+'/sse?since=latest');N2.esS=esS;
+secOn(esS,async e=>{const p=await parseNtfy(e,'s',code);if(!p)return;const d=p.d;if(d.t!=='v2'||!N2.started)return;if(!(await secVerifyRaw(N2.hostPub,p.raw,p.sig)))return;
 const priv=d.one!==undefined?(d.one===N2.seat?d.v:null):(d.p&&typeof d.p==='object'?d.p[N2.seat]:null);
 if(!priv||typeof priv!=='object'||!d.sh||typeof d.sh!=='object')return;
 if(!Array.isArray(d.sh.n)||d.sh.n.length!==N2.seats||!Array.isArray(d.sh.sc)||d.sh.sc.length!==N2.seats)return;
@@ -1655,7 +1696,7 @@ if(!Number.isInteger(d.sh.turn)||d.sh.turn<0||d.sh.turn>=N2.seats)return;
 if(Number.isInteger(d.sh.seq)){if(d.sh.seq<=(N2.lastViewSeq||0))return;N2.lastViewSeq=d.sh.seq}
 if(typeof d.sh.msg!=='string')d.sh.msg='';else d.sh.msg=d.sh.msg.slice(0,300);
 d.sh.n=d.sh.n.map((n,i)=>cleanName(n,'Giocatore '+(i+1)));
-try{n2apply(d.sh,priv)}catch(_){}};
+try{n2apply(d.sh,priv)}catch(_){}});
 saveLastRoom(code,hi.game);N2.pub({t:'join2',name:myName()});
 N2.joinTimer=setInterval(()=>{if(!N2.on||N2.role!=='guest'||N2.seatKnown||N2.started){clearInterval(N2.joinTimer);N2.joinTimer=null;return}if(++N2.joinTries>24){clearInterval(N2.joinTimer);N2.joinTimer=null;toast('La stanza non risponde. Riprova.');N2.close();closePg();state.screen='home';render();return}N2.pub({t:'join2',name:myName()})},2500);
 pgDraw();toast('🌐 Entrato nella stanza '+code);SFX.join();musStart();
@@ -1663,10 +1704,10 @@ pgDraw();toast('🌐 Entrato nella stanza '+code);SFX.join();musStart();
 N2.guestOn=function(d){
 /* Roster, avvio e "stanza piena" valgono solo se arrivano dall'host. */
 const fromHost=d.u===N2.hostUid;
-const rosterOk=r=>Array.isArray(r)&&r.length===N2.seats&&r.every(x=>x&&typeof x==='object'&&(x.u===''||isUid(x.u)));
-if(d.t==='roster2'&&fromHost&&rosterOk(d.roster)){N2.rosterNames=d.roster.map((r,i)=>cleanName(r.name,''));N2.rosterUids=d.roster.map(r=>r.u);const i=d.roster.findIndex(r=>r.u===N2.uid);if(i>=0){N2.seat=i;N2.seatKnown=true;clearInterval(N2.joinTimer);N2.joinTimer=null}if(!N2.started){state.match.names=N2.rosterNames.map(x=>x||'…');render();pgDraw()}}
+const rosterOk=r=>Array.isArray(r)&&r.length===N2.seats&&r.every(x=>x&&typeof x==='object'&&(x.u===''||isUid(x.u)));const pinKeys=r=>{r.forEach(x=>{if(x.u&&x.pk&&!N2.pubKeys[x.u])N2.pubKeys[x.u]=x.pk})};
+if(d.t==='roster2'&&fromHost&&rosterOk(d.roster)){pinKeys(d.roster);N2.rosterNames=d.roster.map((r,i)=>cleanName(r.name,''));N2.rosterUids=d.roster.map(r=>r.u);const i=d.roster.findIndex(r=>r.u===N2.uid);if(i>=0){N2.seat=i;N2.seatKnown=true;clearInterval(N2.joinTimer);N2.joinTimer=null}if(!N2.started){state.match.names=N2.rosterNames.map(x=>x||'…');render();pgDraw()}}
 else if(d.t==='full2'&&fromHost&&d.to===N2.uid){toast('Stanza piena o partita già iniziata');N2.close();closePg();state.screen='home';render()}
-else if(d.t==='start2'&&fromHost&&rosterOk(d.roster)&&Array.isArray(d.names)&&d.names.length===N2.seats&&Array.isArray(d.cpu)&&d.cpu.length===N2.seats){N2.started=true;N2.names=d.names.map((n,i)=>cleanName(n,'Giocatore '+(i+1)));N2.cpu=d.cpu.map(Boolean);N2.rosterNames=N2.names;N2.rosterUids=d.roster.map(r=>r.u);const i=d.roster.findIndex(r=>r.u===N2.uid);if(i>=0)N2.seat=i;N2.seatKnown=true;N2.gotView=false;clearInterval(N2.joinTimer);N2.joinTimer=null;state.match.names=N2.names.slice();N2.lastViewAt=Date.now();N2.pub({t:'sync2'});save();render();pgDraw()}
+else if(d.t==='start2'&&fromHost&&rosterOk(d.roster)&&Array.isArray(d.names)&&d.names.length===N2.seats&&Array.isArray(d.cpu)&&d.cpu.length===N2.seats){N2.started=true;N2.names=d.names.map((n,i)=>cleanName(n,'Giocatore '+(i+1)));N2.cpu=d.cpu.map(Boolean);pinKeys(d.roster);N2.rosterNames=N2.names;N2.rosterUids=d.roster.map(r=>r.u);const i=d.roster.findIndex(r=>r.u===N2.uid);if(i>=0)N2.seat=i;N2.seatKnown=true;N2.gotView=false;clearInterval(N2.joinTimer);N2.joinTimer=null;state.match.names=N2.names.slice();N2.lastViewAt=Date.now();N2.pub({t:'sync2'});save();render();pgDraw()}
 else if(d.t==='bye2'&&fromHost){N2.hostLeft=true;pg.over=true;pg.msg='L’host ha chiuso la stanza';toast('L’host è uscito');pgDraw()}
 else if(d.t==='emo'&&isReaction(d.e)){const i=(N2.rosterUids||[]).indexOf(d.u);if(i<0)return;toast((N2.names[i]||'Ospite')+': '+d.e);SFX.tap()}
 };
@@ -1697,8 +1738,8 @@ if(!N2.started||!N2.on)return;const v=n2views(),j=JSON.stringify(v);
 if(!force&&j===N2.lastHash)return;N2.lastHash=j;
 N2.viewSeq=(N2.viewSeq||0)+1;v.sh.seq=N2.viewSeq;
 const body=JSON.stringify({t:'v2',sh:v.sh,p:v.p});
-if(body.length<=3800)fetch(NTFY+'scorelyms-'+N2.code,{method:'POST',body}).catch(()=>{});
-else Object.keys(v.p).forEach(s=>{fetch(NTFY+'scorelyms-'+N2.code,{method:'POST',body:JSON.stringify({t:'v2',sh:v.sh,one:+s,v:v.p[s]})}).catch(()=>{})});
+if(body.length<=2700)secPost('s',N2.code,{t:'v2',sh:v.sh,p:v.p},N2.myKey);
+else Object.keys(v.p).forEach(s=>{secPost('s',N2.code,{t:'v2',sh:v.sh,one:+s,v:v.p[s]},N2.myKey)});
 const m=state.match;if(N2.prevTurnH!==pg.turn){const firstTurn=N2.prevTurnH===-1;N2.prevTurnH=pg.turn;if(!firstTurn&&pg.turn===0&&!pg.over)SFX.turn()}
 if(m.score[0]>N2.prevScH)SFX.coin();N2.prevScH=m.score[0];
 },220);
