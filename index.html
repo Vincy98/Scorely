@@ -1044,6 +1044,8 @@ case 'welcomeAv':{welcomeAv=el.dataset.v;const i=document.getElementById('welcom
 case 'avSet':{try{localStorage.setItem('scorely_avatar',el.dataset.v)}catch(e){}SFX.tap();toast('Avatar aggiornato '+el.dataset.v);render();drawSh2();break}
 case 'welcomeSave':{const i=document.getElementById('welcomeName'),n=i?i.value.trim().slice(0,20):'';if(!n){toast('Scrivi un nome oppure salta');if(i)i.focus();break}try{localStorage.setItem('scorely_name',n);if(welcomeAv)localStorage.setItem('scorely_avatar',welcomeAv);localStorage.removeItem('scorely_name_skip')}catch(e){}SFX.win();toast('Ciao, '+n+'! 👋');render();break}
 case 'welcomeSkip':{try{localStorage.setItem('scorely_name_skip','1')}catch(e){}render();break}
+case 'profExport':copyText(profExportCode());toast('Codice backup copiato 📋');break;
+case 'profImport':{const i=document.getElementById('profCode');if(!i||!i.value.trim()){toast('Incolla prima il codice backup');break}if(!confirm('Importare il backup? Sovrascrive nome, avatar, XP, preferiti e statistiche su questo telefono.'))break;if(profImportCode(i.value)){toast('Profilo importato ✅');render();drawSh2()}else toast('Codice backup non valido');break}
 case 'nameSet':{const i=document.getElementById('setName');if(i){try{localStorage.setItem('scorely_name',i.value.trim().slice(0,20))}catch(e){}toast('Nome salvato');render();drawSh2()}break}
 case 'dmCell':dmCell(+el.dataset.i);break;
 case 'chCell':chCell(+el.dataset.i);break;
@@ -4248,6 +4250,25 @@ let h=list.length?list.map(v=>varRow(g,v)).join(''):'<div class="sh2-note">Quest
 h+=`<div class="sh2-note">Le varianti si applicano dalla prossima mano.</div><button class="btn ghost" data-action="rules">📖 Leggi le regole</button>`;
 return h;
 }
+
+/* BACKUP PROFILO senza account: codice da copiare su un altro telefono */
+function profExportCode(){const d={v:1,name:savedName(),avatar:savedAvatar(),prog:PROG,favs:state.favs,vars:VARS};return 'SCORLY1.'+btoa(unescape(encodeURIComponent(JSON.stringify(d)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function profImportCode(raw){
+try{
+const t=String(raw||'').trim();if(!t.startsWith('SCORLY1.'))return false;
+const b=t.slice(8).replace(/-/g,'+').replace(/_/g,'/');const d=JSON.parse(decodeURIComponent(escape(atob(b))));
+if(!d||d.v!==1||typeof d!=='object')return false;
+const num=(x,m)=>Number.isFinite(x)?Math.max(0,Math.min(m,Math.floor(x))):0;
+const pr=d.prog&&typeof d.prog==='object'?d.prog:{};
+PROG={xp:num(pr.xp,10000000),g:{},ach:{},seen:{},streak:num(pr.streak,10000),lastDay:typeof pr.lastDay==='string'?pr.lastDay.slice(0,12):'',winStreak:num(pr.winStreak,10000),hands:num(pr.hands,1000000),wins:num(pr.wins,1000000)};
+if(pr.g&&typeof pr.g==='object')for(const k of Object.keys(pr.g).slice(0,100)){const g=pr.g[k];if(g&&typeof g==='object')PROG.g[k.slice(0,30)]={h:num(g.h,1000000),w:num(g.w,1000000),best:num(g.best,1000000),t:num(g.t,100000000)}}
+if(pr.ach&&typeof pr.ach==='object')for(const k of Object.keys(pr.ach).slice(0,100))if(ACH.some(a=>a[0]===k))PROG.ach[k]=num(pr.ach[k],9999999999999)||Date.now();
+if(pr.seen&&typeof pr.seen==='object')for(const k of Object.keys(pr.seen).slice(0,100))PROG.seen[k.slice(0,30)]=1;
+if(Array.isArray(d.favs))state.favs=d.favs.filter(x=>typeof x==='string'&&getSport(x).id===x).slice(0,64);
+if(d.vars&&typeof d.vars==='object'&&JSON.stringify(d.vars).length<20000)VARS=d.vars;
+try{if(typeof d.name==='string')localStorage.setItem('scorely_name',d.name.trim().slice(0,20));if(AVATARS.includes(d.avatar))localStorage.setItem('scorely_avatar',d.avatar);localStorage.setItem('scorely_vars',JSON.stringify(VARS))}catch(e){}
+progSave();save();return true;
+}catch(e){return false}}
 function settingsHTML(){
 return VDEF.app.map(v=>varRow('app',v)).join('')+
 `<div class="vr"><div><b>Suoni ed effetti</b><small>Carte, dadi, monete e vittorie</small></div><button class="sw ${SND.on?'on':''}" data-action="snd"></button></div>
@@ -4256,6 +4277,10 @@ return VDEF.app.map(v=>varRow('app',v)).join('')+
 <div class="mptr"><input id="setName" style="flex:1;width:auto;text-align:left" maxlength="20" value="${esc(savedName())}" placeholder="Il tuo nome"><button class="mini gr" data-action="nameSet">Salva</button></div>
 <div class="vr"><div><b>Il tuo avatar</b><small>Compare accanto al nome, anche online</small></div></div>${avatarGrid(savedAvatar(),'avSet')}
 <button class="btn ghost" data-action="stats">📊 Vedi progressi e obiettivi</button>
+<div class="vr"><div><b>Backup profilo</b><small>Copia il codice e incollalo su un altro telefono: nome, avatar, XP, preferiti e statistiche. Nessun account.</small></div></div>
+<button class="btn ghost" data-action="profExport">📋 Copia codice backup</button>
+<textarea id="profCode" rows="3" placeholder="Incolla qui un codice backup SCORLY1.…" style="width:100%;border-radius:14px;padding:10px;font-family:inherit"></textarea>
+<button class="btn ghost" data-action="profImport">⬇️ Importa backup (sovrascrive il profilo)</button>
 <div class="sh2-note">Tutto viene salvato sul dispositivo: nessun account, nessun server di gioco.</div>`;
 }
 function afterVar(g,k){
