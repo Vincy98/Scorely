@@ -62,6 +62,10 @@ const big='x'.repeat(9000),parts=S.secChunkSplit(big);
 ok('messaggi grandi a pezzi sotto limite ntfy',parts.length>1&&parts.every(p=>p.length<4096));
 let joined=null;for(const p of parts)joined=S.secReassemble('m',code,p)||joined;
 ok('riassemblaggio pezzi',joined===big);
+const bigEnv=await S.secSeal('m',code,{t:'v2',blob:'y'.repeat(6000)},kp.priv);
+let re=null;for(const p of S.secChunkSplit(bigEnv))re=S.secReassemble('m',code,p)||re;
+const bigOpen=await S.secOpen('m',code,re);
+ok('vista grande cifrata roundtrip',!!bigOpen&&bigOpen.d.blob.length===6000);
 }catch(e){ok('sicurezza stanze: '+e.message,false)}
 console.log(`\n${pass} passati, ${fail} falliti`);process.exit(fail?1:0);
 })();

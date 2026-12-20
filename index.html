@@ -960,7 +960,7 @@ return `<div class="overlay"><div class="win-card glass" style="max-width:340px"
 const netBadge=()=>N2.on?N2.badge():(pg.mode!=='online'||!net.ready)?'':net.left?'⚪':net.conn===false?'🟡':'🟢';
 const turnMsg=()=>(N2.on&&N2.pending)?'⏳ Mossa inviata…':(pg.msg?esc(pg.msg):'')||(pg.mode==='online'?(pg.turn===pg.me?'🟢 Tocca a te!':'⏳ Aspetta '+esc(pgName(pg.turn))+'…'):'Tocca a '+esc(pgName(pg.turn)));
 const netReact=()=>(pg.mode==='online'&&(net.ready||(N2.on&&N2.started))&&!net.left&&!N2.hostLeft)?'<div class="sk-b">'+['👍','😂','😮','🔥','🤝'].map(e=>`<button class="seg-btn" data-action="react" data-v="${e}" aria-label="Reazione ${e}">${e}</button>`).join('')+'</div>':'';
-const netMakeKey=()=>{net.myKey=null;net.myPub='';net.peerPub='';net.keyReady=secKeyPair().then(k=>{net.myKey=k.priv;net.myPub=k.pub}).catch(()=>{});return net.keyReady};
+const netMakeKey=()=>{net.myKey=null;net.myPub='';net.peerPub='';net.keyReady=secKeyPair().then(k=>{net.myKey=k.priv;net.myPub=k.pub}).catch(()=>{toast('⚠️ Questo browser non supporta le stanze cifrate: aggiorna Safari/Chrome')});return net.keyReady};
 function netPub(o){if(!net.code)return;const msg=Object.assign({r:net.role,n:++net.seq},o);if(o.t==='hello'||o.t==='join')msg.pk=net.myPub;(net.keyReady||Promise.resolve()).then(()=>{if(o.t==='hello'||o.t==='join')msg.pk=net.myPub;secPost('g',net.code,msg,net.myKey)})}
 function netSub(fn){
 const code=net.code;const es=new EventSource(NTFY+secTopic('g',code)+'/sse?since=all');net.es=es;
@@ -1018,7 +1018,7 @@ if(N2.on||N2.prep)N2.close();
 closeNet();netMakeKey();net.code=code;net.role='guest';
 netSub(d=>{if(d.t==='hello'&&!net.ready){N2.discCancel();startGuest(d)}else netOn(d)});
 N2.discover(code);toast('Cerco la stanza…');
-pgST(()=>{if(net.code===code&&!net.ready&&!N2.on){toast('Stanza non trovata: controlla il codice e che l’host tenga Scorely aperto');closeNet();N2.discCancel()}},25000);
+pgST(()=>{if(net.code===code&&!net.ready&&!N2.on){toast('Stanza non trovata: ricaricate entrambi la pagina (versione nuova) e riprovate');closeNet();N2.discCancel()}},25000);
 }
 function startGuest(d){
 if(!ONLINE[d.sportId]){toast('Gioco non supportato online');closeNet();return}
@@ -1039,7 +1039,7 @@ const N2={on:false,role:'',code:'',uid:'',seat:0,seats:2,names:[],cpu:[],uids:{}
 const n2uid=()=>secureCode(16);
 N2.reset=function(){try{N2.es&&N2.es.close()}catch(e){}try{N2.esS&&N2.esS.close()}catch(e){}N2.discCancel();clearInterval(N2.joinTimer);clearInterval(N2.hiTimer);clearTimeout(N2.qt);clearTimeout(N2.ptmo);Object.assign(N2,{on:false,role:'',code:'',uid:'',seat:0,seats:2,names:[],cpu:[],uids:{},started:false,es:null,esS:null,seq:0,seen:{},conn:true,ended:false,hostLeft:false,hostUid:'',prep:false,joinAt:0,lastViewAt:0,prevTurn:-1,prevSc:0,prevTurnH:-1,prevScH:0,pending:false,lastHash:'',sel:[],rosterNames:[],rosterUids:[],gotView:false,seatKnown:false,joinTries:0,joinTimer:null,turnEnds:0,hiTimer:null,seekUid:'',myKey:null,myPub:'',hostPub:'',pubKeys:{},keyReady:null})};
 N2.close=function(){if(N2.role==='host'){try{localStorage.removeItem('scorely_room')}catch(e){}}if(!N2.on&&!N2.prep){N2.reset();return}if(N2.on&&N2.code)N2.pub({t:'bye2'});N2.reset()};
-N2.makeKey=function(){N2.myKey=null;N2.myPub='';N2.keyReady=secKeyPair().then(k=>{N2.myKey=k.priv;N2.myPub=k.pub}).catch(()=>{});return N2.keyReady};
+N2.makeKey=function(){N2.myKey=null;N2.myPub='';N2.keyReady=secKeyPair().then(k=>{N2.myKey=k.priv;N2.myPub=k.pub}).catch(()=>{toast('⚠️ Questo browser non supporta le stanze cifrate: aggiorna Safari/Chrome')});return N2.keyReady};
 N2.pub=function(o){if(!N2.code)return Promise.resolve(false);const msg=Object.assign({u:N2.uid,n:++N2.seq},o);const signed=o.t!=='seek2';return (N2.keyReady||Promise.resolve()).then(()=>{if(o.t==='hi2'||o.t==='join2')msg.pk=N2.myPub;return secPost('m',N2.code,msg,signed?N2.myKey:null)})};
 /* hi2 NON e' piu' un colpo solo: se il POST fallisce o iOS lo abortisce
    mentre l'host passa a WhatsApp per invitare, l'ospite non scopriva mai
@@ -4017,6 +4017,11 @@ toast('🌐 Stanza ripristinata: '+N2.code);
 if('serviceWorker' in navigator){
 window.addEventListener('load',()=>{
 navigator.serviceWorker.register('sw.js').then(reg=>{
+reg.update().catch(()=>{});
+let swReloaded=false;
+navigator.serviceWorker.addEventListener('controllerchange',()=>{
+if(swReloaded||sessionStorage.getItem('scorely_sw_reload'))return;
+swReloaded=true;sessionStorage.setItem('scorely_sw_reload','1');location.reload()});
 reg.addEventListener('updatefound',()=>{
 const sw=reg.installing;if(!sw)return;
 sw.addEventListener('statechange',()=>{
