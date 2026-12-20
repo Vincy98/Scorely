@@ -6,13 +6,13 @@ const js=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('
 try{new Function(js);ok('sintassi JS',true)}catch(e){ok('sintassi JS: '+e.message,false)}
 const grab=re=>{const m=html.match(re);return m?m[1]:''};
 const play=grab(/const PLAY=\{([^}]*)\}/).split(',').map(x=>x.split(':')[0].trim()).filter(Boolean);
-ok('35 giochi giocabili ('+play.length+')',play.length===35);
+ok('45 giochi giocabili ('+play.length+')',play.length===45);
 for(const id of play)ok('gioco presente: '+id,html.includes("'"+id+"'"));
 const n2=grab(/const N2GAMES=\{([^;]*)\};/);
 for(const id of [...n2.matchAll(/(\w+):\{min:/g)].map(m=>m[1]))ok('online N2 in PLAY: '+id,play.includes(id));
 ok('invito WhatsApp wa.me',html.includes('https://wa.me/?text='));
 ok('link stanza ?room=',html.includes("'?room='")||html.includes('?room='));
-ok('annuncio stanza ripetuto',/setInterval\(\(\)=>N2\.announce\(\),4000\)/.test(html));
+ok('annuncio stanza ripetuto',/setInterval\(\(\)=>N2\.announce\(\),12000\)/.test(html));
 ok('seek ospite',html.includes("t:'seek2'"));
 ok('tasto UNO ospite ruotato',html.includes('(sh.call-me+n)%n'));
 ok('home tre sezioni',html.includes('Gioca subito')&&html.includes('Gioca online')&&html.includes('Segnapunti sport'));
@@ -35,12 +35,16 @@ for(const id of ['ginrummy','presidente','pesca','asino','uomonero','burraco'])
 ok('nuovo gioco carte online: '+id,html.includes('NG.'+id+'=')&&play.includes(id));
 ok('motore NG vista ospite senza mani',html.includes('delete pub.hands')&&html.includes('ngShadow'));
 ok('segnapunti bestia/cucu/stoppa',html.includes("'bestia'")&&html.includes("'cucu'")&&html.includes("'stoppa'"));
+for(const id of ['gomoku','mancala','impiccato','quiz','anagrammi','roulette','craps','slot','farkle','bugiardi'])
+ok('nuovo gioco tavolo/party online: '+id,html.includes('NG.'+id+'=')&&play.includes(id));
+ok('fix online chunking ntfy',html.includes('secChunkSplit')&&html.includes('secReassemble'));
+ok('segnapunti sport nuovi',html.includes("'bowling'")&&html.includes("'golf'")&&html.includes("'rugby'"));
 // Sicurezza stanze: funzioni reali estratte, WebCrypto di Node
 const secBlock=grab(/\/\*SEC-BEGIN\*\/([\s\S]*?)\/\*SEC-END\*\//);
 ok('blocco sicurezza presente',!!secBlock);
 (async()=>{
 try{
-const S=new Function(secBlock+';return{secTopic,secSeal,secOpen,secKeyPair,secVerifyRaw}')();
+const S=new Function(secBlock+';return{secTopic,secSeal,secOpen,secKeyPair,secVerifyRaw,secChunkSplit,secReassemble}')();
 const code='ABCDEFGHJK';
 ok('topic senza codice stanza',!S.secTopic('m',code).includes(code)&&S.secTopic('m',code)!==S.secTopic('s',code));
 const kp=await S.secKeyPair(),kp2=await S.secKeyPair();
@@ -54,6 +58,10 @@ ok('codice sbagliato rifiutato',(await S.secOpen('m','ZZZZZZZZZZ',env))===null);
 const tampered=env.replace(/"ct":"(.)/,(m,c)=>'"ct":"'+(c==='A'?'B':'A'));
 ok('payload manomesso rifiutato',(await S.secOpen('m',code,tampered))===null);
 ok('canale diverso rifiutato',(await S.secOpen('s',code,env))===null);
+const big='x'.repeat(9000),parts=S.secChunkSplit(big);
+ok('messaggi grandi a pezzi sotto limite ntfy',parts.length>1&&parts.every(p=>p.length<4096));
+let joined=null;for(const p of parts)joined=S.secReassemble('m',code,p)||joined;
+ok('riassemblaggio pezzi',joined===big);
 }catch(e){ok('sicurezza stanze: '+e.message,false)}
 console.log(`\n${pass} passati, ${fail} falliti`);process.exit(fail?1:0);
 })();

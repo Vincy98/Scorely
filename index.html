@@ -137,9 +137,29 @@ const GAMES=[
 ['biliardo','Biliardo','ball','sport',2,[1],[3,5,7]],
 ['bocce','Bocce','ball','sport',8,[1,2,3,4],[12]],
 ['cornhole','Cornhole','target','sport',1,[1,2,3],[21]],
-['freccette','Freccette 501','target','sport',4,[-20,-26,-40,-60,-100],null,{minP:2,maxP:6,start:501,down:true}]];
+['freccette','Freccette 501','target','sport',4,[-20,-26,-40,-60,-100],null,{minP:2,maxP:6,start:501,down:true}],
+['gomoku','Gomoku','grid','tavolo',4,[1],[3,5],{minP:2,maxP:2}],
+['mancala','Mancala','tile','tavolo',6,[1],null,{minP:2,maxP:2}],
+['impiccato','Impiccato','search','tavolo',8,[10],null,{minP:2,maxP:4}],
+['quiz','Quiz','star','tavolo',9,[10],null,{minP:2,maxP:4}],
+['anagrammi','Anagrammi','tile','tavolo',10,[5],null,{minP:2,maxP:4}],
+['roulette','Roulette','chip','carte',0,[10,25,50,100],null,{minP:2,maxP:6,start:1000}],
+['craps','Craps','dice','tavolo',3,[10,25,50,100],null,{minP:2,maxP:6,start:1000}],
+['slot','Slot machine','chip','tavolo',7,[25],null,{minP:2,maxP:4,start:500}],
+['farkle','Farkle','dice','tavolo',5,[50,100],[1000],{minP:2,maxP:6}],
+['bugiardi','Dadi bugiardi','dice','tavolo',2,[10],null,{minP:2,maxP:4}],
+['bowling','Bowling','ball','sport',1,[1,10],null,{minP:1,maxP:6}],
+['golf','Golf (colpi)','target','sport',6,[1],null,{minP:1,maxP:4,low:true}],
+['rugby','Rugby','soccer','sport',2,[2,3,5,7]],
+['hockey','Hockey','soccer','sport',4,[1]],
+['baseball','Baseball','ball','sport',8,[1]],
+['pallamano','Pallamano','ball','sport',9,[1]],
+['beachvolley','Beach volley','volley','sport',3,[1],[21],{minP:2,maxP:4}],
+['curling','Curling','target','sport',5,[1,2,3],[8]],
+['arco','Tiro con l’arco','target','sport',10,[1,5,10],null,{minP:1,maxP:4}],
+['pingpongcinese','Ping pong cinese','pingpong','sport',7,[1],[11]]];
 GAMES.forEach(g=>{const [id,name,icon,cat,pi,steps,goals,o]=g,c=COLORS[pi%COLORS.length];DEFAULT_SPORTS.push(Object.assign({id,name,icon,cat,c1:c.c1,c2:c.c2,mode:'simple',steps},goals?{goals}:{},o||{}))});
-const EMO={solitario:'🃏',blackjack:'🂡',baccarat:'🎰',rubamazzetto:'💥',settemezzo:'🎴',memory:'🧠',monopoli:'🏙️',ginrummy:'🍸',presidente:'👑',pesca:'🎣',asino:'🫏',uomonero:'🖤',burraco:'🃏'};
+const EMO={solitario:'🃏',blackjack:'🂡',baccarat:'🎰',rubamazzetto:'💥',settemezzo:'🎴',memory:'🧠',monopoli:'🏙️',ginrummy:'🍸',presidente:'👑',pesca:'🎣',asino:'🫏',uomonero:'🖤',burraco:'🃏',gomoku:'⚫',mancala:'🪨',impiccato:'🔤',quiz:'🧠',anagrammi:'🔀',roulette:'🎡',craps:'🎲',slot:'🎰',farkle:'🎲',bugiardi:'🤥'};
 /* SUONI + MUSICA */
 const SND={on:true,ctx:null},MUS={on:true,n:null};
 try{SND.on=localStorage.getItem('scorely_snd')!=='0';MUS.on=localStorage.getItem('scorely_mus')!=='0'}catch(e){}
@@ -560,6 +580,8 @@ case 'smStand':if(pg.sm&&pg.sm.multi)smMAct(0,'s');else smStand();break;
 case 'smNext':if(pg.sm&&pg.sm.multi)smMNext(0);else smNewHand();break;
 case 'mmTap':mmTap(+el.dataset.i,0);break;
 case 'ngAct':ngAct(0,el.dataset.a,el.dataset.i!==undefined?+el.dataset.i:0,el.dataset.v);break;
+case 'ngWord':{const inp=document.getElementById('ngWord');const w=inp?inp.value:'';
+if(N2.on&&N2.role==='guest')N2.sendAct('ngAct',{a:'word',v:w});else ngAct(0,'word',0,w);break}
 case 'ngSel':{const i=+el.dataset.i,k=NGSEL.indexOf(i);if(k>=0)NGSEL.splice(k,1);else NGSEL.push(i);SFX.slide();pgDraw();break}
 case 'mpRoll':mpRoll();break;
 case 'mpBuy':mpBuy();break;
@@ -687,7 +709,7 @@ const finiteNum=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<
 /* I messaggi online arrivano da topic pubblici: mai fidarsi della forma.
    parseNtfy scarta payload enormi o non-oggetto; le singole funzioni
    validano poi tipo, mittente e campi prima di usarli. */
-const parseNtfy=async(e,kind,code)=>{try{const ev=JSON.parse(e.data);if(ev.event!=='message'||typeof ev.message!=='string'||ev.message.length>20000)return null;const o=await secOpen(kind,code,ev.message);return o?{ev,d:o.d,raw:o.raw,sig:o.sig}:null}catch(_){return null}};
+const parseNtfy=async(e,kind,code)=>{try{const ev=JSON.parse(e.data);if(ev.event!=='message'||typeof ev.message!=='string'||ev.message.length>20000)return null;const full=secReassemble(kind,code,ev.message);if(!full)return null;const o=await secOpen(kind,code,full);return o?{ev,d:o.d,raw:o.raw,sig:o.sig}:null}catch(_){return null}};
 
 const liveLink=()=>location.href.split('#')[0]+'#live='+live.code;
 const wdur=m=>(m.winner!==null||m.paused)?m.dur:m.dur+(Date.now()-watch.recv);
@@ -754,8 +776,8 @@ function goalSetup(c,s){if(!s.goals)return '';return `<div class="fld"><span>Obi
 function multiSetup(c,s){const o=Array.from({length:s.maxP-s.minP+1},(_,i)=>s.minP+i);return `<div class="fld"><span>Numero di giocatori</span><div class="seg">${o.map(n=>`<button class="seg-btn ${c.players===n?'on':''}" data-action="players" data-v="${n}">${n}</button>`).join('')}</div></div>${s.minP===1?'':`<div class="fld"><span>Giocatori</span>${Array.from({length:c.players},(_,i)=>`<input data-sname="${i}" maxlength="20" placeholder="Giocatore ${i+1}" value="${esc(c['n'+i]||'')}" style="margin-bottom:8px">`).join('')}</div>`}`}
 function multiBoard(m){return `<div class="mlist">${m.names.map((n,i)=>`<div class="mrow glass ${m.winner===i?'won':''}"><div class="mtop"><span class="pname">${esc(n)}</span><span class="mbig">${m.score[i]}</span></div><div class="steps">${(m.steps||[1]).map(s=>`<button data-action="point" data-p="${i}" data-step="${s}">${s>0?'+':''}${s}</button>`).join('')}</div></div>`).join('')}</div>`}
 function finishSimple(m){const sc=m.score,ref=(m.low||m.down)?Math.min(...sc):Math.max(...sc),l=sc.map((v,i)=>v===ref?i:-1).filter(i=>i>=0);if(l.length!==1){alert('Punteggio in parità: non c’è un solo vincitore.');return}if(!confirm('Terminare la partita ora? Vince chi è in vantaggio.'))return;pushHistory(m);m.winner=l[0];logMatch(m);state.sheet=false;save();render()}
-const PLAY={tris:1,forza4:1,dama:1,scopa:1,cirulla:1,scopone:1,backgammon:1,skyjo:1,scacchi:1,scala40:1,briscola:1,tressette:1,othello:1,uno:1,navale:1,poker:1,domino:1,ramino:1,tombola:1,yahtzee:1,arrabbiare:1,cuori:1,monopoli:1,solitario:1,blackjack:1,baccarat:1,rubamazzetto:1,settemezzo:1,memory:1,ginrummy:1,presidente:1,pesca:1,asino:1,uomonero:1,burraco:1};
-const N2GAMES={scopa:{min:2,max:2},cirulla:{min:2,max:2},scopone:{min:4,max:4},backgammon:{min:2,max:2},skyjo:{min:2,max:8},briscola:{min:2,max:2},tressette:{min:2,max:2},scala40:{min:2,max:2},ramino:{min:2,max:2},poker:{min:2,max:2},domino:{min:2,max:2},uno:{min:2,max:8},cuori:{min:4,max:4},tombola:{min:2,max:8},yahtzee:{min:2,max:6},arrabbiare:{min:2,max:4},blackjack:{min:2,max:6},settemezzo:{min:2,max:6},baccarat:{min:2,max:6},rubamazzetto:{min:2,max:4},memory:{min:2,max:4},ginrummy:{min:2,max:2},presidente:{min:2,max:4},pesca:{min:2,max:4},asino:{min:2,max:4},uomonero:{min:2,max:4},burraco:{min:2,max:2}};
+const PLAY={tris:1,forza4:1,dama:1,scopa:1,cirulla:1,scopone:1,backgammon:1,skyjo:1,scacchi:1,scala40:1,briscola:1,tressette:1,othello:1,uno:1,navale:1,poker:1,domino:1,ramino:1,tombola:1,yahtzee:1,arrabbiare:1,cuori:1,monopoli:1,solitario:1,blackjack:1,baccarat:1,rubamazzetto:1,settemezzo:1,memory:1,ginrummy:1,presidente:1,pesca:1,asino:1,uomonero:1,burraco:1,gomoku:1,mancala:1,impiccato:1,quiz:1,anagrammi:1,roulette:1,craps:1,slot:1,farkle:1,bugiardi:1};
+const N2GAMES={scopa:{min:2,max:2},cirulla:{min:2,max:2},scopone:{min:4,max:4},backgammon:{min:2,max:2},skyjo:{min:2,max:8},briscola:{min:2,max:2},tressette:{min:2,max:2},scala40:{min:2,max:2},ramino:{min:2,max:2},poker:{min:2,max:2},domino:{min:2,max:2},uno:{min:2,max:8},cuori:{min:4,max:4},tombola:{min:2,max:8},yahtzee:{min:2,max:6},arrabbiare:{min:2,max:4},blackjack:{min:2,max:6},settemezzo:{min:2,max:6},baccarat:{min:2,max:6},rubamazzetto:{min:2,max:4},memory:{min:2,max:4},ginrummy:{min:2,max:2},presidente:{min:2,max:4},pesca:{min:2,max:4},asino:{min:2,max:4},uomonero:{min:2,max:4},burraco:{min:2,max:2},gomoku:{min:2,max:2},mancala:{min:2,max:2},impiccato:{min:2,max:4},quiz:{min:2,max:4},anagrammi:{min:2,max:4},roulette:{min:2,max:6},craps:{min:2,max:6},slot:{min:2,max:4},farkle:{min:2,max:6},bugiardi:{min:2,max:4}};
 const ONLINE2={};Object.keys(N2GAMES).forEach(k=>ONLINE2[k]=1);
 function playSetup(c,s){if(!PLAY[s.id])return '';return `<div class="fld"><span>Come vuoi usarlo?</span><div class="seg"><button class="seg-btn ${c.play==='points'?'on':''}" data-action="playmode" data-v="points">📝 Solo punti</button><button class="seg-btn ${c.play!=='points'?'on':''}" data-action="playmode" data-v="play">🎮 Gioca qui</button></div></div>`}
 const pgST=(f,ms)=>{const e=pg.epoch;return setTimeout(()=>{if(e===pg.epoch)f()},ms*SPD())};
@@ -865,7 +887,7 @@ return pgDrawGrid();
 function pgScoreHTML(){const m=state.match;return `<div class="pg-score ${m.names.length>2?'many':''}">${m.names.map((_,i)=>`<div class="${(pg.game==='monopoli'?(pg.mp&&pg.mp.turn===i):pg.turn===i)&&!pg.over?'on':''}"><span>${esc(pgName(i))}</span><big>${['monopoli','blackjack','baccarat','settemezzo','poker'].includes(pg.game)?'€'+m.score[i]:m.score[i]}</big></div>`).join('')}</div>`}
 function pgModeSel(){
 if(pg.mode==='online'&&(net.ready||N2.started))return '';
-const only={scopa:1,cirulla:1,scopone:1,scopone:1,backgammon:1,skyjo:1,scala40:1,briscola:1,tressette:1,uno:1,navale:1,poker:1,domino:1,ramino:1,tombola:1,yahtzee:1,arrabbiare:1,cuori:1,monopoli:1,blackjack:1,baccarat:1,rubamazzetto:1,settemezzo:1,solitario:1,memory:1,ginrummy:1,presidente:1,pesca:1,asino:1,uomonero:1,burraco:1};
+const only={scopa:1,cirulla:1,scopone:1,scopone:1,backgammon:1,skyjo:1,scala40:1,briscola:1,tressette:1,uno:1,navale:1,poker:1,domino:1,ramino:1,tombola:1,yahtzee:1,arrabbiare:1,cuori:1,monopoli:1,blackjack:1,baccarat:1,rubamazzetto:1,settemezzo:1,solitario:1,memory:1,ginrummy:1,presidente:1,pesca:1,asino:1,uomonero:1,burraco:1,gomoku:1,mancala:1,impiccato:1,quiz:1,anagrammi:1,roulette:1,craps:1,slot:1,farkle:1,bugiardi:1};
 const opts=pg.game==='uno'?[['pvp','👥 2 giocatori'],['easy','🤖 Facile'],['hard','🤖 Difficile'],['online','🌐 Online']]:ONLINE2[pg.game]?[['easy','🤖 Facile'],['hard','🤖 Difficile'],['online','🌐 Online']]:only[pg.game]?[['easy','🤖 Facile'],['hard','🤖 Difficile']]:[['pvp','👥 2 giocatori'],['easy','🤖 Facile'],['hard','🤖 Difficile'],['online','🌐 Online']];
 return `<select class="pg-sel" id="pgModeSel">${opts.map(([v,l])=>`<option value="${v}" ${pg.mode===v?'selected':''}>${l}</option>`).join('')}</select>`;
 }
@@ -1031,7 +1053,7 @@ N2.roster=()=>Array.from({length:N2.seats},(_,i)=>{const u=Object.keys(N2.uids).
 N2.discCancel=function(){try{N2.discEs&&N2.discEs.close()}catch(e){}N2.discEs=null;clearInterval(N2.seekTimer);N2.seekTimer=null};
 N2.discover=function(code){N2.discCancel();const es=new EventSource(NTFY+secTopic('m',code)+'/sse?since=all');N2.discEs=es;
 N2.seekUid=n2uid();const seek=()=>{secPost('m',code,{u:N2.seekUid,n:Date.now()%1000000000,t:'seek2'})};
-seek();N2.seekTimer=setInterval(seek,3000);
+seek();N2.seekTimer=setInterval(seek,5000);
 secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;
 if(d.t!=='hi2'||N2.on||!isUid(d.u)||!validSeq(d.n))return;
 if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;
@@ -1052,7 +1074,7 @@ secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;
 if(d.t==='join2'){if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;if(N2.pubKeys[d.u]&&N2.pubKeys[d.u]!==d.pk)return;N2.pubKeys[d.u]=d.pk}
 else if(d.t!=='seek2'&&!(await secVerifyRaw(N2.pubKeys[d.u],p.raw,p.sig)))return;
 N2.seen[k]=1;N2.lastSeen=N2.lastSeen||{};N2.lastSeen[d.u]=Date.now();N2.hostOn(d)});
-saveLastRoom(N2.code,N2.game);N2.announce();clearInterval(N2.hiTimer);N2.hiTimer=setInterval(()=>N2.announce(),4000);N2.saveRoom();
+saveLastRoom(N2.code,N2.game);N2.announce();clearInterval(N2.hiTimer);N2.hiTimer=setInterval(()=>N2.announce(),12000);N2.saveRoom();
 pgDraw();toast('🌐 Stanza creata: condividi il codice!');
 };
 N2.hostOn=function(d){
@@ -1166,7 +1188,7 @@ if(!N2.started||!N2.on)return;const v=n2views(),j=JSON.stringify(v);
 if(!force&&j===N2.lastHash)return;N2.lastHash=j;
 N2.viewSeq=(N2.viewSeq||0)+1;v.sh.seq=N2.viewSeq;
 const body=JSON.stringify({t:'v2',sh:v.sh,p:v.p});
-if(body.length<=2700)secPost('s',N2.code,{t:'v2',sh:v.sh,p:v.p},N2.myKey);
+if(body.length<=2000)secPost('s',N2.code,{t:'v2',sh:v.sh,p:v.p},N2.myKey);
 else Object.keys(v.p).forEach(s=>{secPost('s',N2.code,{t:'v2',sh:v.sh,one:+s,v:v.p[s]},N2.myKey)});
 const m=state.match;if(N2.prevTurnH!==pg.turn){const firstTurn=N2.prevTurnH===-1;N2.prevTurnH=pg.turn;if(!firstTurn&&pg.turn===0&&!pg.over)SFX.turn()}
 if(m.score[0]>N2.prevScH)SFX.coin();N2.prevScH=m.score[0];
