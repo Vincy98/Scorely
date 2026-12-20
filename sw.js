@@ -2,6 +2,8 @@
 const CACHE = 'scorely-v6';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './app.css', './sec.js', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
+SHELL.push('./giochi.js');
+
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE)

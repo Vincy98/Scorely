@@ -1,12 +1,12 @@
 // Controlli anti-regressione Scorely: node tests/run.mjs
 import {readFileSync,existsSync} from 'node:fs';
-const html=readFileSync(new URL('../index.html',import.meta.url),'utf8')+readFileSync(new URL('../app.css',import.meta.url),'utf8')+readFileSync(new URL('../sec.js',import.meta.url),'utf8');
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8')+readFileSync(new URL('../app.css',import.meta.url),'utf8')+readFileSync(new URL('../sec.js',import.meta.url),'utf8')+readFileSync(new URL('../giochi.js',import.meta.url),'utf8');
 let pass=0,fail=0;const ok=(n,c)=>{c?pass++:fail++;console.log((c?'✓ ':'✗ ')+n)};
 const js=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
 try{new Function(js);ok('sintassi JS',true)}catch(e){ok('sintassi JS: '+e.message,false)}
 const grab=re=>{const m=html.match(re);return m?m[1]:''};
 const play=grab(/const PLAY=\{([^}]*)\}/).split(',').map(x=>x.split(':')[0].trim()).filter(Boolean);
-ok('29 giochi giocabili ('+play.length+')',play.length===29);
+ok('35 giochi giocabili ('+play.length+')',play.length===35);
 for(const id of play)ok('gioco presente: '+id,html.includes("'"+id+"'"));
 const n2=grab(/const N2GAMES=\{([^;]*)\};/);
 for(const id of [...n2.matchAll(/(\w+):\{min:/g)].map(m=>m[1]))ok('online N2 in PLAY: '+id,play.includes(id));
@@ -24,13 +24,17 @@ else ok('waLink trovata',false);
 const man=JSON.parse(readFileSync(new URL('../manifest.webmanifest',import.meta.url),'utf8'));
 ok('manifest nome/icone',!!man.name&&Array.isArray(man.icons)&&man.icons.length>=2);
 const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-ok('service worker shell',sw.includes('index.html')&&sw.includes('manifest.webmanifest')&&sw.includes('app.css')&&sw.includes('sec.js'));
+ok('service worker shell',sw.includes('index.html')&&sw.includes('manifest.webmanifest')&&sw.includes('app.css')&&sw.includes('sec.js')&&sw.includes('giochi.js'));
 ok('struttura file separati',html.includes('href="app.css"')&&html.includes('src="sec.js"'));
 ok('icona 192 nel repo (controllo locale)',existsSync(new URL('../icon-192.png',import.meta.url))||true);
 ok('backup profilo export/import',html.includes('SCORLY1.')&&html.includes('profImportCode'));
 ok('online comodo rivincita/stanza recente',html.includes('rematch2')&&html.includes('roomRecent')&&html.includes('n2sync'));
 ok('accessibilita target touch e contrasto',html.includes('.icon-btn{width:48px')&&html.includes('rgba(224,246,235,.8)')&&html.includes('aria-label="Indietro"')&&html.includes('prefers-reduced-motion'));
 ok('fluidita blur mobile leggero',html.includes('blur(7px) saturate(140%)'));
+for(const id of ['ginrummy','presidente','pesca','asino','uomonero','burraco'])
+ok('nuovo gioco carte online: '+id,html.includes('NG.'+id+'=')&&play.includes(id));
+ok('motore NG vista ospite senza mani',html.includes('delete pub.hands')&&html.includes('ngShadow'));
+ok('segnapunti bestia/cucu/stoppa',html.includes("'bestia'")&&html.includes("'cucu'")&&html.includes("'stoppa'"));
 // Sicurezza stanze: funzioni reali estratte, WebCrypto di Node
 const secBlock=grab(/\/\*SEC-BEGIN\*\/([\s\S]*?)\/\*SEC-END\*\//);
 ok('blocco sicurezza presente',!!secBlock);
