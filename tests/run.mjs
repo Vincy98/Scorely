@@ -6,7 +6,7 @@ const js=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('
 try{new Function(js);ok('sintassi JS',true)}catch(e){ok('sintassi JS: '+e.message,false)}
 const grab=re=>{const m=html.match(re);return m?m[1]:''};
 const play=grab(/const PLAY=\{([^}]*)\}/).split(',').map(x=>x.split(':')[0].trim()).filter(Boolean);
-ok('35 giochi giocabili ('+play.length+')',play.length===35);
+ok('45 giochi giocabili ('+play.length+')',play.length===45);
 for(const id of play)ok('gioco presente: '+id,html.includes("'"+id+"'"));
 const n2=grab(/const N2GAMES=\{([^;]*)\};/);
 for(const id of [...n2.matchAll(/(\w+):\{min:/g)].map(m=>m[1]))ok('online N2 in PLAY: '+id,play.includes(id));
@@ -35,6 +35,10 @@ for(const id of ['ginrummy','presidente','pesca','asino','uomonero','burraco'])
 ok('nuovo gioco carte online: '+id,html.includes('NG.'+id+'=')&&play.includes(id));
 ok('motore NG vista ospite senza mani',html.includes('delete pub.hands')&&html.includes('ngShadow'));
 ok('segnapunti bestia/cucu/stoppa',html.includes("'bestia'")&&html.includes("'cucu'")&&html.includes("'stoppa'"));
+for(const id of ['gomoku','mancala','impiccato','quiz','anagrammi','roulette','craps','slot','farkle','bugiardi'])
+ok('nuovo gioco tavolo/party online: '+id,html.includes('NG.'+id+'=')&&play.includes(id));
+ok('fix online chunking ntfy',html.includes('secChunkSplit')&&html.includes('secReassemble'));
+ok('segnapunti sport nuovi',html.includes("'bowling'")&&html.includes("'golf'")&&html.includes("'rugby'"));
 // Sicurezza stanze: funzioni reali estratte, WebCrypto di Node
 const secBlock=grab(/\/\*SEC-BEGIN\*\/([\s\S]*?)\/\*SEC-END\*\//);
 ok('blocco sicurezza presente',!!secBlock);
