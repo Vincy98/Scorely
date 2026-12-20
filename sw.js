@@ -1,6 +1,8 @@
 /* Scorely service worker: app shell offline, aggiornamenti automatici. */
 const CACHE = 'scorely-v6';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './app.css', './sec.js', './giochi.js', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const SHELL = ['./', './index.html', './manifest.webmanifest', './app.css', './sec.js', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+
+SHELL.push('./giochi.js');
 
 self.addEventListener('install', event => {
   event.waitUntil(
