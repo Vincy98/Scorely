@@ -12,7 +12,7 @@ const n2=grab(/const N2GAMES=\{([^;]*)\};/);
 for(const id of [...n2.matchAll(/(\w+):\{min:/g)].map(m=>m[1]))ok('online N2 in PLAY: '+id,play.includes(id));
 ok('invito WhatsApp wa.me',html.includes('https://wa.me/?text='));
 ok('link stanza ?room=',html.includes("'?room='")||html.includes('?room='));
-ok('annuncio stanza ripetuto',/setInterval\(\(\)=>N2\.announce\(\),4000\)/.test(html));
+ok('annuncio stanza ripetuto',/setInterval\(\(\)=>N2\.announce\(\),12000\)/.test(html));
 ok('seek ospite',html.includes("t:'seek2'"));
 ok('tasto UNO ospite ruotato',html.includes('(sh.call-me+n)%n'));
 ok('home tre sezioni',html.includes('Gioca subito')&&html.includes('Gioca online')&&html.includes('Segnapunti sport'));
@@ -40,7 +40,7 @@ const secBlock=grab(/\/\*SEC-BEGIN\*\/([\s\S]*?)\/\*SEC-END\*\//);
 ok('blocco sicurezza presente',!!secBlock);
 (async()=>{
 try{
-const S=new Function(secBlock+';return{secTopic,secSeal,secOpen,secKeyPair,secVerifyRaw}')();
+const S=new Function(secBlock+';return{secTopic,secSeal,secOpen,secKeyPair,secVerifyRaw,secChunkSplit,secReassemble}')();
 const code='ABCDEFGHJK';
 ok('topic senza codice stanza',!S.secTopic('m',code).includes(code)&&S.secTopic('m',code)!==S.secTopic('s',code));
 const kp=await S.secKeyPair(),kp2=await S.secKeyPair();
@@ -54,6 +54,14 @@ ok('codice sbagliato rifiutato',(await S.secOpen('m','ZZZZZZZZZZ',env))===null);
 const tampered=env.replace(/"ct":"(.)/,(m,c)=>'"ct":"'+(c==='A'?'B':'A'));
 ok('payload manomesso rifiutato',(await S.secOpen('m',code,tampered))===null);
 ok('canale diverso rifiutato',(await S.secOpen('s',code,env))===null);
+const big='x'.repeat(9000),parts=S.secChunkSplit(big);
+ok('messaggi grandi a pezzi sotto limite ntfy',parts.length>1&&parts.every(p=>p.length<4096));
+let joined=null;for(const p of parts)joined=S.secReassemble('m',code,p)||joined;
+ok('riassemblaggio pezzi',joined===big);
+const bigEnv=await S.secSeal('m',code,{t:'v2',blob:'y'.repeat(6000)},kp.priv);
+let re=null;for(const p of S.secChunkSplit(bigEnv))re=S.secReassemble('m',code,p)||re;
+const bigOpen=await S.secOpen('m',code,re);
+ok('vista grande cifrata roundtrip',!!bigOpen&&bigOpen.d.blob.length===6000);
 }catch(e){ok('sicurezza stanze: '+e.message,false)}
 console.log(`\n${pass} passati, ${fail} falliti`);process.exit(fail?1:0);
 })();

@@ -687,7 +687,7 @@ const finiteNum=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<
 /* I messaggi online arrivano da topic pubblici: mai fidarsi della forma.
    parseNtfy scarta payload enormi o non-oggetto; le singole funzioni
    validano poi tipo, mittente e campi prima di usarli. */
-const parseNtfy=async(e,kind,code)=>{try{const ev=JSON.parse(e.data);if(ev.event!=='message'||typeof ev.message!=='string'||ev.message.length>20000)return null;const o=await secOpen(kind,code,ev.message);return o?{ev,d:o.d,raw:o.raw,sig:o.sig}:null}catch(_){return null}};
+const parseNtfy=async(e,kind,code)=>{try{const ev=JSON.parse(e.data);if(ev.event!=='message'||typeof ev.message!=='string'||ev.message.length>20000)return null;const full=secReassemble(kind,code,ev.message);if(!full)return null;const o=await secOpen(kind,code,full);return o?{ev,d:o.d,raw:o.raw,sig:o.sig}:null}catch(_){return null}};
 
 const liveLink=()=>location.href.split('#')[0]+'#live='+live.code;
 const wdur=m=>(m.winner!==null||m.paused)?m.dur:m.dur+(Date.now()-watch.recv);
@@ -938,7 +938,7 @@ return `<div class="overlay"><div class="win-card glass" style="max-width:340px"
 const netBadge=()=>N2.on?N2.badge():(pg.mode!=='online'||!net.ready)?'':net.left?'⚪':net.conn===false?'🟡':'🟢';
 const turnMsg=()=>(N2.on&&N2.pending)?'⏳ Mossa inviata…':(pg.msg?esc(pg.msg):'')||(pg.mode==='online'?(pg.turn===pg.me?'🟢 Tocca a te!':'⏳ Aspetta '+esc(pgName(pg.turn))+'…'):'Tocca a '+esc(pgName(pg.turn)));
 const netReact=()=>(pg.mode==='online'&&(net.ready||(N2.on&&N2.started))&&!net.left&&!N2.hostLeft)?'<div class="sk-b">'+['👍','😂','😮','🔥','🤝'].map(e=>`<button class="seg-btn" data-action="react" data-v="${e}" aria-label="Reazione ${e}">${e}</button>`).join('')+'</div>':'';
-const netMakeKey=()=>{net.myKey=null;net.myPub='';net.peerPub='';net.keyReady=secKeyPair().then(k=>{net.myKey=k.priv;net.myPub=k.pub}).catch(()=>{});return net.keyReady};
+const netMakeKey=()=>{net.myKey=null;net.myPub='';net.peerPub='';net.keyReady=secKeyPair().then(k=>{net.myKey=k.priv;net.myPub=k.pub}).catch(()=>{toast('⚠️ Questo browser non supporta le stanze cifrate: aggiorna Safari/Chrome')});return net.keyReady};
 function netPub(o){if(!net.code)return;const msg=Object.assign({r:net.role,n:++net.seq},o);if(o.t==='hello'||o.t==='join')msg.pk=net.myPub;(net.keyReady||Promise.resolve()).then(()=>{if(o.t==='hello'||o.t==='join')msg.pk=net.myPub;secPost('g',net.code,msg,net.myKey)})}
 function netSub(fn){
 const code=net.code;const es=new EventSource(NTFY+secTopic('g',code)+'/sse?since=all');net.es=es;
@@ -996,7 +996,7 @@ if(N2.on||N2.prep)N2.close();
 closeNet();netMakeKey();net.code=code;net.role='guest';
 netSub(d=>{if(d.t==='hello'&&!net.ready){N2.discCancel();startGuest(d)}else netOn(d)});
 N2.discover(code);toast('Cerco la stanza…');
-pgST(()=>{if(net.code===code&&!net.ready&&!N2.on){toast('Stanza non trovata: controlla il codice e che l’host tenga Scorely aperto');closeNet();N2.discCancel()}},25000);
+pgST(()=>{if(net.code===code&&!net.ready&&!N2.on){toast('Stanza non trovata: ricaricate entrambi la pagina (versione nuova) e riprovate');closeNet();N2.discCancel()}},25000);
 }
 function startGuest(d){
 if(!ONLINE[d.sportId]){toast('Gioco non supportato online');closeNet();return}
@@ -1017,7 +1017,7 @@ const N2={on:false,role:'',code:'',uid:'',seat:0,seats:2,names:[],cpu:[],uids:{}
 const n2uid=()=>secureCode(16);
 N2.reset=function(){try{N2.es&&N2.es.close()}catch(e){}try{N2.esS&&N2.esS.close()}catch(e){}N2.discCancel();clearInterval(N2.joinTimer);clearInterval(N2.hiTimer);clearTimeout(N2.qt);clearTimeout(N2.ptmo);Object.assign(N2,{on:false,role:'',code:'',uid:'',seat:0,seats:2,names:[],cpu:[],uids:{},started:false,es:null,esS:null,seq:0,seen:{},conn:true,ended:false,hostLeft:false,hostUid:'',prep:false,joinAt:0,lastViewAt:0,prevTurn:-1,prevSc:0,prevTurnH:-1,prevScH:0,pending:false,lastHash:'',sel:[],rosterNames:[],rosterUids:[],gotView:false,seatKnown:false,joinTries:0,joinTimer:null,turnEnds:0,hiTimer:null,seekUid:'',myKey:null,myPub:'',hostPub:'',pubKeys:{},keyReady:null})};
 N2.close=function(){if(N2.role==='host'){try{localStorage.removeItem('scorely_room')}catch(e){}}if(!N2.on&&!N2.prep){N2.reset();return}if(N2.on&&N2.code)N2.pub({t:'bye2'});N2.reset()};
-N2.makeKey=function(){N2.myKey=null;N2.myPub='';N2.keyReady=secKeyPair().then(k=>{N2.myKey=k.priv;N2.myPub=k.pub}).catch(()=>{});return N2.keyReady};
+N2.makeKey=function(){N2.myKey=null;N2.myPub='';N2.keyReady=secKeyPair().then(k=>{N2.myKey=k.priv;N2.myPub=k.pub}).catch(()=>{toast('⚠️ Questo browser non supporta le stanze cifrate: aggiorna Safari/Chrome')});return N2.keyReady};
 N2.pub=function(o){if(!N2.code)return Promise.resolve(false);const msg=Object.assign({u:N2.uid,n:++N2.seq},o);const signed=o.t!=='seek2';return (N2.keyReady||Promise.resolve()).then(()=>{if(o.t==='hi2'||o.t==='join2')msg.pk=N2.myPub;return secPost('m',N2.code,msg,signed?N2.myKey:null)})};
 /* hi2 NON e' piu' un colpo solo: se il POST fallisce o iOS lo abortisce
    mentre l'host passa a WhatsApp per invitare, l'ospite non scopriva mai
@@ -1031,7 +1031,7 @@ N2.roster=()=>Array.from({length:N2.seats},(_,i)=>{const u=Object.keys(N2.uids).
 N2.discCancel=function(){try{N2.discEs&&N2.discEs.close()}catch(e){}N2.discEs=null;clearInterval(N2.seekTimer);N2.seekTimer=null};
 N2.discover=function(code){N2.discCancel();const es=new EventSource(NTFY+secTopic('m',code)+'/sse?since=all');N2.discEs=es;
 N2.seekUid=n2uid();const seek=()=>{secPost('m',code,{u:N2.seekUid,n:Date.now()%1000000000,t:'seek2'})};
-seek();N2.seekTimer=setInterval(seek,3000);
+seek();N2.seekTimer=setInterval(seek,5000);
 secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;
 if(d.t!=='hi2'||N2.on||!isUid(d.u)||!validSeq(d.n))return;
 if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;
@@ -1052,7 +1052,7 @@ secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;
 if(d.t==='join2'){if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;if(N2.pubKeys[d.u]&&N2.pubKeys[d.u]!==d.pk)return;N2.pubKeys[d.u]=d.pk}
 else if(d.t!=='seek2'&&!(await secVerifyRaw(N2.pubKeys[d.u],p.raw,p.sig)))return;
 N2.seen[k]=1;N2.lastSeen=N2.lastSeen||{};N2.lastSeen[d.u]=Date.now();N2.hostOn(d)});
-saveLastRoom(N2.code,N2.game);N2.announce();clearInterval(N2.hiTimer);N2.hiTimer=setInterval(()=>N2.announce(),4000);N2.saveRoom();
+saveLastRoom(N2.code,N2.game);N2.announce();clearInterval(N2.hiTimer);N2.hiTimer=setInterval(()=>N2.announce(),12000);N2.saveRoom();
 pgDraw();toast('🌐 Stanza creata: condividi il codice!');
 };
 N2.hostOn=function(d){
@@ -1166,7 +1166,7 @@ if(!N2.started||!N2.on)return;const v=n2views(),j=JSON.stringify(v);
 if(!force&&j===N2.lastHash)return;N2.lastHash=j;
 N2.viewSeq=(N2.viewSeq||0)+1;v.sh.seq=N2.viewSeq;
 const body=JSON.stringify({t:'v2',sh:v.sh,p:v.p});
-if(body.length<=2700)secPost('s',N2.code,{t:'v2',sh:v.sh,p:v.p},N2.myKey);
+if(body.length<=2000)secPost('s',N2.code,{t:'v2',sh:v.sh,p:v.p},N2.myKey);
 else Object.keys(v.p).forEach(s=>{secPost('s',N2.code,{t:'v2',sh:v.sh,one:+s,v:v.p[s]},N2.myKey)});
 const m=state.match;if(N2.prevTurnH!==pg.turn){const firstTurn=N2.prevTurnH===-1;N2.prevTurnH=pg.turn;if(!firstTurn&&pg.turn===0&&!pg.over)SFX.turn()}
 if(m.score[0]>N2.prevScH)SFX.coin();N2.prevScH=m.score[0];
@@ -3995,6 +3995,11 @@ toast('🌐 Stanza ripristinata: '+N2.code);
 if('serviceWorker' in navigator){
 window.addEventListener('load',()=>{
 navigator.serviceWorker.register('sw.js').then(reg=>{
+reg.update().catch(()=>{});
+let swReloaded=false;
+navigator.serviceWorker.addEventListener('controllerchange',()=>{
+if(swReloaded||sessionStorage.getItem('scorely_sw_reload'))return;
+swReloaded=true;sessionStorage.setItem('scorely_sw_reload','1');location.reload()});
 reg.addEventListener('updatefound',()=>{
 const sw=reg.installing;if(!sw)return;
 sw.addEventListener('statechange',()=>{
