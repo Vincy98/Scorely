@@ -12,7 +12,7 @@ const n2=grab(/const N2GAMES=\{([^;]*)\};/);
 for(const id of [...n2.matchAll(/(\w+):\{min:/g)].map(m=>m[1]))ok('online N2 in PLAY: '+id,play.includes(id));
 ok('invito WhatsApp wa.me',html.includes('https://wa.me/?text='));
 ok('link stanza ?room=',html.includes("'?room='")||html.includes('?room='));
-ok('annuncio stanza ripetuto',/setInterval\(\(\)=>N2\.announce\(\),12000\)/.test(html));
+ok('annuncio stanza ripetuto senza bruciare quota ntfy',/setInterval\(\(\)=>N2\.announce\(\),60000\)/.test(html));
 ok('seek ospite',html.includes("t:'seek2'"));
 ok('tasto UNO ospite ruotato',html.includes('(sh.call-me+n)%n'));
 ok('home tre sezioni',html.includes('Gioca subito')&&html.includes('Gioca online')&&html.includes('Segnapunti sport'));
@@ -38,6 +38,10 @@ ok('segnapunti bestia/cucu/stoppa',html.includes("'bestia'")&&html.includes("'cu
 for(const id of ['gomoku','mancala','impiccato','quiz','anagrammi','roulette','craps','slot','farkle','bugiardi'])
 ok('nuovo gioco tavolo/party online: '+id,html.includes('NG.'+id+'=')&&play.includes(id));
 ok('fix online chunking ntfy',html.includes('secChunkSplit')&&html.includes('secReassemble'));
+ok('ntfy 429 visibile e stop invii',html.includes('secBlockedUntil')&&html.includes('Limite messaggi online raggiunto'));
+ok('seek/join con backoff anti-quota',html.includes('seekN')&&html.includes('joinRetry'));
+ok('discover senza replay since=all',!html.includes("secTopic('m',code)+'/sse?since=all'"));
+ok('cache codice network-first v7',sw.includes('scorely-v7')&&sw.includes('versioni diverse'));
 ok('segnapunti sport nuovi',html.includes("'bowling'")&&html.includes("'golf'")&&html.includes("'rugby'"));
 // Sicurezza stanze: funzioni reali estratte, WebCrypto di Node
 const secBlock=grab(/\/\*SEC-BEGIN\*\/([\s\S]*?)\/\*SEC-END\*\//);

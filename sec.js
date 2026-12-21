@@ -38,8 +38,18 @@ try{const c=JSON.parse(msg);if(!c||typeof c.chunk!=='string'||!Number.isInteger(
 const k=kind+'|'+code+'|'+c.chunk,b=secChunkBuf[k]||(secChunkBuf[k]={t:c.t,parts:{},at:Date.now()});
 b.parts[c.p]=c.d;if(Object.keys(b.parts).length<c.t)return null;
 delete secChunkBuf[k];let out='';for(let i=0;i<c.t;i++){if(typeof b.parts[i]!=='string')return null;out+=b.parts[i]}return out}catch(e){return null}};
-const secPost=(kind,code,obj,priv,keepalive)=>{const k=kind+'|'+code;const run=async()=>{try{const body=await secSeal(kind,code,obj,priv);
-for(const part of secChunkSplit(body)){const r=await fetch(NTFY+secTopic(kind,code),{method:'POST',body:part,keepalive:!!keepalive});if(!r.ok)return false}
-return true}catch(e){return false}};secQueues[k]=(secQueues[k]||Promise.resolve()).then(run,run);return secQueues[k]};
+/* Limiti ntfy.sh gratuiti: 250 messaggi/giorno per IP e burst limitato.
+   Prima gli errori 429 venivano ingoiati e l'online sembrava morto senza
+   spiegazione, mentre seek/annunci continuavano a consumare quota. Ora:
+   stop temporaneo agli invii dopo un 429 e avviso visibile all'utente. */
+let secBlockedUntil=0,secErrAt=0;
+const secNotifyErr=msg=>{const now=Date.now();if(now-secErrAt<20000)return;secErrAt=now;try{if(typeof window!=='undefined'&&window.secErrHandler)window.secErrHandler(msg)}catch(e){}};
+const secPost=(kind,code,obj,priv,keepalive)=>{const k=kind+'|'+code;const run=async()=>{try{
+if(!keepalive&&Date.now()<secBlockedUntil)return false;
+const body=await secSeal(kind,code,obj,priv);
+for(const part of secChunkSplit(body)){const r=await fetch(NTFY+secTopic(kind,code),{method:'POST',body:part,keepalive:!!keepalive});
+if(r.status===429){const ra=parseInt(r.headers&&r.headers.get&&r.headers.get('retry-after'),10);secBlockedUntil=Date.now()+(Number.isFinite(ra)&&ra>0?Math.min(ra,3600)*1000:60000);secNotifyErr('⚠️ Limite messaggi online raggiunto: aspetta qualche minuto o cambia rete (Wi-Fi/dati) e riprova');return false}
+if(!r.ok){secNotifyErr('⚠️ Connessione online non riuscita: controlla la rete e riprova');return false}}
+return true}catch(e){secNotifyErr('⚠️ Connessione online non riuscita: controlla la rete e riprova');return false}};secQueues[k]=(secQueues[k]||Promise.resolve()).then(run,run);return secQueues[k]};
 const secOn=(es,fn)=>{let q=Promise.resolve();es.onmessage=e=>{q=q.then(()=>fn(e)).catch(()=>{})}};
 /*SEC-END*/
