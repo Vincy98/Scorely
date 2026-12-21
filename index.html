@@ -759,7 +759,7 @@ dur:finiteNum(m.dur,0,86400000)?m.dur:0}};
 function joinWatch(code){
 code=cleanCode(code);if(!code){alert('Il codice ha 10 caratteri.');return}
 leaveWatch(true);watch.code=code;watch.snap=null;watch.status='connecting';watch.hint=false;state.screen='watch';render();
-const es=new EventSource(NTFY+secTopic('live',code)+'/sse?since=latest');watch.es=es;
+const es=secListen('live',code,'latest');watch.es=es;
 es.onopen=()=>{watch.status='live';if(state.screen==='watch')render()};
 secOn(es,async e=>{const p=await parseNtfy(e,'live',code);if(!p)return;const snap=safeSnapshot(p.d);if(!snap)return;watch.snap=snap;watch.recv=p.ev.time?p.ev.time*1000:Date.now();watch.status='live';if(state.screen==='watch')render()});
 es.onerror=()=>{watch.status='connecting';if(state.screen==='watch')render()};
@@ -964,7 +964,7 @@ const netReact=()=>(pg.mode==='online'&&(net.ready||(N2.on&&N2.started))&&!net.l
 const netMakeKey=()=>{net.myKey=null;net.myPub='';net.peerPub='';net.keyReady=secKeyPair().then(k=>{net.myKey=k.priv;net.myPub=k.pub}).catch(()=>{toast('⚠️ Questo browser non supporta le stanze cifrate: aggiorna Safari/Chrome')});return net.keyReady};
 function netPub(o){if(!net.code)return;const msg=Object.assign({r:net.role,n:++net.seq},o);if(o.t==='hello'||o.t==='join')msg.pk=net.myPub;(net.keyReady||Promise.resolve()).then(()=>{if(o.t==='hello'||o.t==='join')msg.pk=net.myPub;secPost('g',net.code,msg,net.myKey)})}
 function netSub(fn){
-const code=net.code;const es=new EventSource(NTFY+secTopic('g',code)+'/sse?since=all');net.es=es;
+const code=net.code;const es=secListen('g',code,'all');net.es=es;
 es.onopen=()=>{net.conn=true;if(document.getElementById('pg'))pgDraw()};
 es.onerror=()=>{net.conn=false;if(document.getElementById('pg'))pgDraw()};
 secOn(es,async e=>{const p=await parseNtfy(e,'g',code);if(!p)return;const d=p.d;if(!['host','guest'].includes(d.r)||d.r===net.role||!validSeq(d.n)||!['hello','join','mv','new','emo','bye'].includes(d.t))return;const k=d.r+d.n;if(net.seen[k])return;
@@ -1052,7 +1052,7 @@ N2.badge=()=>!N2.on?'':N2.hostLeft?'⚪':N2.conn===false?'🟡':'🟢';
 N2.humans=()=>N2.cpu.filter(c=>!c).length;
 N2.roster=()=>Array.from({length:N2.seats},(_,i)=>{const u=Object.keys(N2.uids).find(k=>N2.uids[k]===i)||'';return{u,name:N2.names[i]||'',pk:i===0?N2.myPub:(N2.pubKeys[u]||'')}});
 N2.discCancel=function(){try{N2.discEs&&N2.discEs.close()}catch(e){}N2.discEs=null;clearTimeout(N2.seekTimer);clearInterval(N2.seekTimer);N2.seekTimer=null};
-N2.discover=function(code){N2.discCancel();const es=new EventSource(NTFY+secTopic('m',code)+'/sse?since=latest');N2.discEs=es;
+N2.discover=function(code){N2.discCancel();const es=secListen('m',code,'latest');N2.discEs=es;
 N2.seekUid=n2uid();let seekN=0;const seek=()=>{secPost('m',code,{u:N2.seekUid,n:Date.now()%1000000000,t:'seek2'});seekN++;N2.seekTimer=setTimeout(seek,Math.min(60000,8000*Math.pow(2,Math.min(seekN,3))))};
 seek();
 secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;
@@ -1069,7 +1069,7 @@ N2.cpu=sv&&Array.isArray(sv.cpu)&&sv.cpu.length===n?sv.cpu.slice():Array.from({l
 state.setup={sportId:s.id,goal:oldGoal||(s.goals||[])[0]||0,players:n,play:'play',setsToWin:2,target:11};
 state.match=createMatch(s,state.setup);state.match.names=N2.names.map((x,i)=>x||'Computer '+(i+1));
 state.screen='match';state.sheet=false;save();render();
-const code=N2.code;const es=new EventSource(NTFY+secTopic('m',code)+'/sse?since=latest');N2.es=es;
+const code=N2.code;const es=secListen('m',code,'latest');N2.es=es;
 es.onopen=()=>{N2.conn=true;pgDraw()};es.onerror=()=>{N2.conn=false;pgDraw()};
 secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;if(!isUid(d.u)||d.u===N2.uid||!validSeq(d.n)||!['join2','act','sync2','bye2','emo','seek2','rematch2'].includes(d.t))return;const k=d.u+d.n;if(N2.seen[k])return;
 if(d.t==='join2'){if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;if(N2.pubKeys[d.u]&&N2.pubKeys[d.u]!==d.pk)return;N2.pubKeys[d.u]=d.pk}
@@ -1137,7 +1137,7 @@ if(d.u===N2.hostUid){if(!(await secVerifyRaw(N2.hostPub,p.raw,p.sig)))return}
 else if(d.t==='emo'){if(!(await secVerifyRaw(N2.pubKeys[d.u],p.raw,p.sig)))return}
 else return;
 N2.seen[k]=1;if(d.u===N2.hostUid)N2.lastHostAt=Date.now();N2.guestOn(d)});
-const esS=new EventSource(NTFY+secTopic('s',code)+'/sse?since=latest');N2.esS=esS;
+const esS=secListen('s',code,'latest');N2.esS=esS;
 secOn(esS,async e=>{const p=await parseNtfy(e,'s',code);if(!p)return;const d=p.d;if(d.t!=='v2'||!N2.started)return;if(!(await secVerifyRaw(N2.hostPub,p.raw,p.sig)))return;
 const priv=d.one!==undefined?(d.one===N2.seat?d.v:null):(d.p&&typeof d.p==='object'?d.p[N2.seat]:null);
 if(!priv||typeof priv!=='object'||!d.sh||typeof d.sh!=='object')return;

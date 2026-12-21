@@ -42,11 +42,48 @@ delete secChunkBuf[k];let out='';for(let i=0;i<c.t;i++){if(typeof b.parts[i]!=='
    Prima gli errori 429 venivano ingoiati e l'online sembrava morto senza
    spiegazione, mentre seek/annunci continuavano a consumare quota. Ora:
    stop temporaneo agli invii dopo un 429 e avviso visibile all'utente. */
+/* Trasporto online: se SCORLY_RELAY è impostato (wss://...workers.dev)
+   le stanze passano da un relay WebSocket proprio (Cloudflare Durable
+   Objects, vedi relay/): niente quota 250 messaggi/giorno per IP di
+   ntfy.sh, niente chunking (frame fino a 64 KB), presenza e replay
+   dell'ultimo annuncio. Le buste restano cifrate AES-GCM e firmate:
+   il relay vede solo testo cifrato. Vuoto = comportamento attuale ntfy. */
+const SCORLY_RELAY='';
+const secPool={};
+const secRelaySocket=(kind,code)=>{
+const topic=secTopic(kind,code);
+let p=secPool[topic];
+if(p&&p.ws&&(p.ws.readyState===0||p.ws.readyState===1))return p;
+p=secPool[topic]={ws:null,listeners:new Set(),queue:[],retry:0,ping:null};
+const connect=()=>{
+const ws=new WebSocket(SCORLY_RELAY+'/?room='+topic+'&replay=1');p.ws=ws;
+ws.onopen=()=>{p.retry=0;p.listeners.forEach(l=>{try{l.onopen&&l.onopen()}catch(e){}});
+const q=p.queue.splice(0);q.forEach(m=>{try{ws.send(m)}catch(e){}});
+clearInterval(p.ping);p.ping=setInterval(()=>{try{ws.readyState===1&&ws.send('ping')}catch(e){}},25000)};
+ws.onmessage=e=>{if(e.data==='pong')return;p.listeners.forEach(l=>{try{l.onmessage&&l.onmessage(e)}catch(err){}})};
+ws.onerror=()=>{p.listeners.forEach(l=>{try{l.onerror&&l.onerror()}catch(e){}})};
+ws.onclose=()=>{clearInterval(p.ping);if(secPool[topic]!==p)return;
+p.listeners.forEach(l=>{try{l.onerror&&l.onerror()}catch(e){}});
+if(p.listeners.size||p.queue.length){p.retry=Math.min(p.retry+1,4);setTimeout(()=>{if(secPool[topic]===p)connect()},1000*Math.pow(2,p.retry))}}};
+connect();return p};
+/* Sostituto di EventSource con la stessa forma (onmessage/onopen/onerror/close):
+   con relay usa WebSocket, senza relay resta l'SSE di ntfy. */
+const secListen=(kind,code,since)=>{
+if(!SCORLY_RELAY)return new EventSource(NTFY+secTopic(kind,code)+'/sse?since='+(since||'latest'));
+const p=secRelaySocket(kind,code);
+const l={onmessage:null,onopen:null,onerror:null,close(){p.listeners.delete(l);
+if(!p.listeners.size&&!p.queue.length){delete secPool[secTopic(kind,code)];clearInterval(p.ping);try{p.ws&&p.ws.close()}catch(e){}}}};
+p.listeners.add(l);
+if(p.ws&&p.ws.readyState===1)setTimeout(()=>{try{l.onopen&&l.onopen()}catch(e){}},0);
+return l};
 let secBlockedUntil=0,secErrAt=0;
 const secNotifyErr=msg=>{const now=Date.now();if(now-secErrAt<20000)return;secErrAt=now;try{if(typeof window!=='undefined'&&window.secErrHandler)window.secErrHandler(msg)}catch(e){}};
 const secPost=(kind,code,obj,priv,keepalive)=>{const k=kind+'|'+code;const run=async()=>{try{
 if(!keepalive&&Date.now()<secBlockedUntil)return false;
 const body=await secSeal(kind,code,obj,priv);
+if(SCORLY_RELAY){const p=secRelaySocket(kind,code);
+if(p.ws&&p.ws.readyState===1)p.ws.send(body);else p.queue.push(body);
+return true}
 for(const part of secChunkSplit(body)){const r=await fetch(NTFY+secTopic(kind,code),{method:'POST',body:part,keepalive:!!keepalive});
 if(r.status===429){const ra=parseInt(r.headers&&r.headers.get&&r.headers.get('retry-after'),10);secBlockedUntil=Date.now()+(Number.isFinite(ra)&&ra>0?Math.min(ra,3600)*1000:60000);secNotifyErr('⚠️ Limite messaggi online raggiunto: aspetta qualche minuto o cambia rete (Wi-Fi/dati) e riprova');return false}
 if(!r.ok){secNotifyErr('⚠️ Connessione online non riuscita: controlla la rete e riprova');return false}}

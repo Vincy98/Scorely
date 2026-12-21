@@ -1,0 +1,13 @@
+name = "scorely-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "ScorelyRoom"
+
+# SQLite-backed: obbligatorio sul piano Workers Free
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ScorelyRoom"]

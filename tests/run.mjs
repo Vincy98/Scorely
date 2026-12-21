@@ -42,6 +42,8 @@ ok('ntfy 429 visibile e stop invii',html.includes('secBlockedUntil')&&html.inclu
 ok('seek/join con backoff anti-quota',html.includes('seekN')&&html.includes('joinRetry'));
 ok('discover senza replay since=all',!html.includes("secTopic('m',code)+'/sse?since=all'"));
 ok('cache codice network-first v7',sw.includes('scorely-v7')&&sw.includes('versioni diverse'));
+ok('trasporto relay opzionale con fallback ntfy',html.includes('SCORLY_RELAY')&&html.includes("secListen('m',code")&&html.includes("secListen('s',code"));
+ok('relay worker presente',existsSync(new URL('../relay/worker.js',import.meta.url))&&existsSync(new URL('../relay/wrangler.toml',import.meta.url)));
 ok('segnapunti sport nuovi',html.includes("'bowling'")&&html.includes("'golf'")&&html.includes("'rugby'"));
 // Sicurezza stanze: funzioni reali estratte, WebCrypto di Node
 const secBlock=grab(/\/\*SEC-BEGIN\*\/([\s\S]*?)\/\*SEC-END\*\//);
