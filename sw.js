@@ -1,5 +1,5 @@
 /* Scorely service worker: app shell offline, aggiornamenti automatici. */
-const CACHE = 'scorely-v6';
+const CACHE = 'scorely-v7';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './app.css', './sec.js', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 SHELL.push('./giochi.js');
@@ -36,6 +36,19 @@ self.addEventListener('fetch', event => {
           return res;
         })
         .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  // Codice e stili: prima la rete, per non mescolare versioni diverse
+  // (index nuovo con sec.js/giochi.js vecchi rompeva l'online).
+  if (/\.(js|css)$/.test(url.pathname)) {
+    event.respondWith(
+      fetch(req).then(res => {
+        const copy = res.clone();
+        caches.open(CACHE).then(cache => cache.put(req, copy));
+        return res;
+      }).catch(() => caches.match(req))
     );
     return;
   }

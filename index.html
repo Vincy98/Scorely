@@ -694,6 +694,7 @@ if(meta)meta.setAttribute('content',shade(s.c2,.2));
 }
 const live={on:false,code:'',timer:null},watch={es:null,code:'',snap:null,status:'idle',recv:0,hint:false};
 const NTFY='https://ntfy.sh/',CODE_CH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+window.secErrHandler=m=>{try{toast(m)}catch(e){}};
 /* Codici stanza/diretta: 10 caratteri da un alfabeto di 32 simboli (50 bit),
    generati con il generatore crittografico del browser. I vecchi codici da 6
    caratteri restano accettati in ingresso per non rompere i link già condivisi. */
@@ -1018,7 +1019,7 @@ if(N2.on||N2.prep)N2.close();
 closeNet();netMakeKey();net.code=code;net.role='guest';
 netSub(d=>{if(d.t==='hello'&&!net.ready){N2.discCancel();startGuest(d)}else netOn(d)});
 N2.discover(code);toast('Cerco la stanza…');
-pgST(()=>{if(net.code===code&&!net.ready&&!N2.on){toast('Stanza non trovata: ricaricate entrambi la pagina (versione nuova) e riprovate');closeNet();N2.discCancel()}},25000);
+pgST(()=>{if(net.code===code&&!net.ready&&!N2.on){toast('Stanza non trovata: ricaricate entrambi la pagina, controllate la rete e riprovate');closeNet();N2.discCancel()}},45000);
 }
 function startGuest(d){
 if(!ONLINE[d.sportId]){toast('Gioco non supportato online');closeNet();return}
@@ -1045,20 +1046,20 @@ N2.pub=function(o){if(!N2.code)return Promise.resolve(false);const msg=Object.as
    mentre l'host passa a WhatsApp per invitare, l'ospite non scopriva mai
    la stanza ("Stanza non trovata"). Ora si ripubblica finche' si aspetta,
    a ogni ritorno in primo piano e quando un ospite cerca (seek2). */
-N2.announce=function(){if(N2.on&&N2.role==='host'&&!N2.started)N2.pub({t:'hi2',game:N2.game,seats:N2.seats,goal:state.match?state.match.goal:0,host:N2.names[0]})};
+N2.announce=function(){if(N2.on&&N2.role==='host'&&!N2.started)N2.pub({t:'hi2',pv:2,game:N2.game,seats:N2.seats,goal:state.match?state.match.goal:0,host:N2.names[0]})};
 N2.saveRoom=function(){try{if(N2.on&&N2.role==='host'&&!N2.started)localStorage.setItem('scorely_room',JSON.stringify({code:N2.code,game:N2.game,seats:N2.seats,uid:N2.uid,names:N2.names,cpu:N2.cpu,uids:N2.uids,goal:state.match?state.match.goal:0,ts:Date.now()}));else localStorage.removeItem('scorely_room')}catch(e){}};
 N2.badge=()=>!N2.on?'':N2.hostLeft?'⚪':N2.conn===false?'🟡':'🟢';
 N2.humans=()=>N2.cpu.filter(c=>!c).length;
 N2.roster=()=>Array.from({length:N2.seats},(_,i)=>{const u=Object.keys(N2.uids).find(k=>N2.uids[k]===i)||'';return{u,name:N2.names[i]||'',pk:i===0?N2.myPub:(N2.pubKeys[u]||'')}});
-N2.discCancel=function(){try{N2.discEs&&N2.discEs.close()}catch(e){}N2.discEs=null;clearInterval(N2.seekTimer);N2.seekTimer=null};
-N2.discover=function(code){N2.discCancel();const es=new EventSource(NTFY+secTopic('m',code)+'/sse?since=all');N2.discEs=es;
-N2.seekUid=n2uid();const seek=()=>{secPost('m',code,{u:N2.seekUid,n:Date.now()%1000000000,t:'seek2'})};
-seek();N2.seekTimer=setInterval(seek,5000);
+N2.discCancel=function(){try{N2.discEs&&N2.discEs.close()}catch(e){}N2.discEs=null;clearTimeout(N2.seekTimer);clearInterval(N2.seekTimer);N2.seekTimer=null};
+N2.discover=function(code){N2.discCancel();const es=new EventSource(NTFY+secTopic('m',code)+'/sse?since=latest');N2.discEs=es;
+N2.seekUid=n2uid();let seekN=0;const seek=()=>{secPost('m',code,{u:N2.seekUid,n:Date.now()%1000000000,t:'seek2'});seekN++;N2.seekTimer=setTimeout(seek,Math.min(60000,8000*Math.pow(2,Math.min(seekN,3))))};
+seek();
 secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;
 if(d.t!=='hi2'||N2.on||!isUid(d.u)||!validSeq(d.n))return;
 if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;
 const g=N2GAMES[d.game];if(!g||!Number.isInteger(d.seats)||d.seats<g.min||d.seats>g.max)return;
-d.host=cleanName(d.host,'Host');d.goal=finiteNum(d.goal,0,100000)?d.goal:0;
+if(d.pv!==2)toast('⚠️ Versioni diverse: ricaricate entrambi la pagina e riprovate');d.host=cleanName(d.host,'Host');d.goal=finiteNum(d.goal,0,100000)?d.goal:0;
 N2.discEs=null;N2.guestJoin(d,code,es)});};
 N2.host=function(n,sv){
 const s=getSport(pg.game),oldGoal=state.match?state.match.goal:0;
@@ -1074,7 +1075,7 @@ secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;
 if(d.t==='join2'){if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;if(N2.pubKeys[d.u]&&N2.pubKeys[d.u]!==d.pk)return;N2.pubKeys[d.u]=d.pk}
 else if(d.t!=='seek2'&&!(await secVerifyRaw(N2.pubKeys[d.u],p.raw,p.sig)))return;
 N2.seen[k]=1;N2.lastSeen=N2.lastSeen||{};N2.lastSeen[d.u]=Date.now();N2.hostOn(d)});
-saveLastRoom(N2.code,N2.game);N2.announce();clearInterval(N2.hiTimer);N2.hiTimer=setInterval(()=>N2.announce(),12000);N2.saveRoom();
+saveLastRoom(N2.code,N2.game);N2.announce();clearInterval(N2.hiTimer);N2.hiTimer=setInterval(()=>N2.announce(),60000);N2.saveRoom();
 pgDraw();toast('🌐 Stanza creata: condividi il codice!');
 };
 N2.hostOn=function(d){
@@ -1147,8 +1148,8 @@ if(Number.isInteger(d.sh.seq)){if(d.sh.seq<=(N2.lastViewSeq||0))return;N2.lastVi
 if(typeof d.sh.msg!=='string')d.sh.msg='';else d.sh.msg=d.sh.msg.slice(0,300);
 d.sh.n=d.sh.n.map((n,i)=>cleanName(n,'Giocatore '+(i+1)));
 try{n2apply(d.sh,priv)}catch(_){}});
-saveLastRoom(code,hi.game);N2.pub({t:'join2',name:myName()});
-N2.joinTimer=setInterval(()=>{if(!N2.on||N2.role!=='guest'||N2.seatKnown||N2.started){clearInterval(N2.joinTimer);N2.joinTimer=null;return}if(++N2.joinTries>24){clearInterval(N2.joinTimer);N2.joinTimer=null;toast('La stanza non risponde. Riprova.');N2.close();closePg();state.screen='home';render();return}N2.pub({t:'join2',name:myName()})},2500);
+saveLastRoom(code,hi.game);N2.pub({t:'join2',pv:2,name:myName()});
+const joinRetry=()=>{if(!N2.on||N2.role!=='guest'||N2.seatKnown||N2.started){N2.joinTimer=null;return}if(Date.now()-N2.joinAt>90000){N2.joinTimer=null;toast('La stanza non risponde: ricaricate entrambi la pagina o cambiate rete e riprovate');N2.close();closePg();state.screen='home';render();return}N2.joinTries++;N2.pub({t:'join2',pv:2,name:myName()});N2.joinTimer=setTimeout(joinRetry,Math.min(20000,3000*Math.pow(2,Math.min(N2.joinTries,3))))};N2.joinTimer=setTimeout(joinRetry,3000);
 pgDraw();toast('🌐 Entrato nella stanza '+code);SFX.join();musStart();
 };
 N2.guestOn=function(d){
