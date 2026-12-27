@@ -693,7 +693,7 @@ bg.style.background=`radial-gradient(1000px 700px at 8% -8%,${s.c1}57,transparen
 if(meta)meta.setAttribute('content',shade(s.c2,.2));
 }
 const live={on:false,code:'',timer:null},watch={es:null,code:'',snap:null,status:'idle',recv:0,hint:false};
-const NTFY='https://ntfy.sh/',CODE_CH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CODE_CH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 window.secErrHandler=m=>{try{toast(m)}catch(e){}};
 /* Codici stanza/diretta: 10 caratteri da un alfabeto di 32 simboli (50 bit),
    generati con il generatore crittografico del browser. I vecchi codici da 6
@@ -708,9 +708,9 @@ const isReaction=e=>REACTIONS.includes(e);
 const validSeq=n=>Number.isInteger(n)&&n>0&&n<1e9;
 const finiteNum=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
 /* I messaggi online arrivano da topic pubblici: mai fidarsi della forma.
-   parseNtfy scarta payload enormi o non-oggetto; le singole funzioni
+   parseMsg scarta payload enormi o non-oggetto; le singole funzioni
    validano poi tipo, mittente e campi prima di usarli. */
-const parseNtfy=async(e,kind,code)=>{try{const ev=JSON.parse(e.data);if(ev.event!=='message'||typeof ev.message!=='string'||ev.message.length>20000)return null;const full=secReassemble(kind,code,ev.message);if(!full)return null;const o=await secOpen(kind,code,full);return o?{ev,d:o.d,raw:o.raw,sig:o.sig}:null}catch(_){return null}};
+const parseMsg=async(e,kind,code)=>{try{const ev=JSON.parse(e.data);if(ev.event!=='message'||typeof ev.message!=='string'||ev.message.length>20000)return null;const full=secReassemble(kind,code,ev.message);if(!full)return null;const o=await secOpen(kind,code,full);return o?{ev,d:o.d,raw:o.raw,sig:o.sig}:null}catch(_){return null}};
 
 const liveLink=()=>location.href.split('#')[0]+'#live='+live.code;
 const wdur=m=>(m.winner!==null||m.paused)?m.dur:m.dur+(Date.now()-watch.recv);
@@ -759,9 +759,9 @@ dur:finiteNum(m.dur,0,86400000)?m.dur:0}};
 function joinWatch(code){
 code=cleanCode(code);if(!code){alert('Il codice ha 10 caratteri.');return}
 leaveWatch(true);watch.code=code;watch.snap=null;watch.status='connecting';watch.hint=false;state.screen='watch';render();
-const es=new EventSource(NTFY+secTopic('live',code)+'/sse?since=latest');watch.es=es;
+const es=secSub('live',code);watch.es=es;
 es.onopen=()=>{watch.status='live';if(state.screen==='watch')render()};
-secOn(es,async e=>{const p=await parseNtfy(e,'live',code);if(!p)return;const snap=safeSnapshot(p.d);if(!snap)return;watch.snap=snap;watch.recv=p.ev.time?p.ev.time*1000:Date.now();watch.status='live';if(state.screen==='watch')render()});
+secOn(es,async e=>{const p=await parseMsg(e,'live',code);if(!p)return;const snap=safeSnapshot(p.d);if(!snap)return;watch.snap=snap;watch.recv=p.ev.time?p.ev.time*1000:Date.now();watch.status='live';if(state.screen==='watch')render()});
 es.onerror=()=>{watch.status='connecting';if(state.screen==='watch')render()};
 setTimeout(()=>{if(watch.es===es&&!watch.snap){watch.hint=true;if(state.screen==='watch')render()}},8000);
 }
@@ -964,11 +964,12 @@ const netReact=()=>(pg.mode==='online'&&(net.ready||(N2.on&&N2.started))&&!net.l
 const netMakeKey=()=>{net.myKey=null;net.myPub='';net.peerPub='';net.keyReady=secKeyPair().then(k=>{net.myKey=k.priv;net.myPub=k.pub}).catch(()=>{toast('⚠️ Questo browser non supporta le stanze cifrate: aggiorna Safari/Chrome')});return net.keyReady};
 function netPub(o){if(!net.code)return;const msg=Object.assign({r:net.role,n:++net.seq},o);if(o.t==='hello'||o.t==='join')msg.pk=net.myPub;(net.keyReady||Promise.resolve()).then(()=>{if(o.t==='hello'||o.t==='join')msg.pk=net.myPub;secPost('g',net.code,msg,net.myKey)})}
 function netSub(fn){
-const code=net.code;const es=new EventSource(NTFY+secTopic('g',code)+'/sse?since=latest');net.es=es;
+const code=net.code;const es=secSub('g',code);net.es=es;
 es.onopen=()=>{net.conn=true;if(document.getElementById('pg'))pgDraw()};
 es.onerror=()=>{net.conn=false;if(document.getElementById('pg'))pgDraw()};
-secOn(es,async e=>{const p=await parseNtfy(e,'g',code);if(!p)return;const d=p.d;if(!['host','guest'].includes(d.r)||d.r===net.role||!validSeq(d.n)||!['hello','join','mv','new','emo','bye','seek'].includes(d.t))return;
-if(d.t==='seek'){if(net.role==='host'&&!net.ready&&state.match)netPub({t:'hello',sportId:state.match.sportId,name:state.match.names[0],goal:state.match.goal});return}const k=d.r+d.n;if(net.seen[k])return;
+secOn(es,async e=>{const p=await parseMsg(e,'g',code);if(!p)return;const d=p.d;if(!['host','guest'].includes(d.r)||d.r===net.role||!validSeq(d.n)||!['hello','join','mv','new','emo','bye','seek'].includes(d.t))return;
+if((d.t==='hello'||d.t==='join')&&d.pv!==3)toast('⚠️ Versioni diverse: ricaricate entrambi la pagina e riprovate');
+if(d.t==='seek'){if(net.role==='host'&&!net.ready&&state.match)netPub({t:'hello',pv:3,sportId:state.match.sportId,name:state.match.names[0],goal:state.match.goal});return}const k=d.r+d.n;if(net.seen[k])return;
 if(d.t==='hello'||d.t==='join'){if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;if(net.peerPub&&net.peerPub!==d.pk)return;net.peerPub=d.pk}
 else if(!(await secVerifyRaw(net.peerPub,p.raw,p.sig)))return;
 net.seen[k]=1;fn(d)});
@@ -1013,7 +1014,7 @@ state.screen='match';state.sheet=false;save();render();
 N2.on=true;N2.role='host';N2.started=false;N2.game=id;N2.seats=n;pg.game=id;
 openPg();pg.mode='online';pg.me=0;N2.host(n);
 }
-function netHost(){const m=state.match;if(!m||!ONLINE[m.sportId])return;closeNet();netMakeKey();net.code=newCode();net.role='host';net.ready=false;pg.me=0;pg.msg='In attesa dell’avversario…';saveLastRoom(net.code,m.sportId);netSub(netOn);const hello=()=>{if(net.role==='host'&&!net.ready)netPub({t:'hello',sportId:m.sportId,name:m.names[0],goal:m.goal})};hello();clearInterval(net.hiTimer);net.hiTimer=setInterval(hello,60000);pgDraw()}
+function netHost(){const m=state.match;if(!m||!ONLINE[m.sportId])return;closeNet();netMakeKey();net.code=newCode();net.role='host';net.ready=false;pg.me=0;pg.msg='In attesa dell’avversario…';saveLastRoom(net.code,m.sportId);netSub(netOn);const hello=()=>{if(net.role==='host'&&!net.ready)netPub({t:'hello',pv:3,sportId:m.sportId,name:m.names[0],goal:m.goal})};hello();clearInterval(net.hiTimer);net.hiTimer=setInterval(hello,60000);pgDraw()}
 function netJoin(raw){
 const code=cleanCode(raw);if(!code){alert('Il codice ha 10 caratteri.');return}
 if(N2.on||N2.prep)N2.close();
@@ -1027,7 +1028,7 @@ if(!ONLINE[d.sportId]){toast('Gioco non supportato online');closeNet();return}
 const s=getSport(d.sportId);state.setup={sportId:s.id,goal:finiteNum(d.goal,0,100000)?d.goal:((s.goals||[])[0]||0),players:2,n0:'',n1:'',play:'play',setsToWin:2,target:11};
 state.match=createMatch(s,state.setup);state.match.names=[cleanName(d.name,'Giocatore 1'),myName()];
 state.screen='match';state.sheet=false;save();render();
-net.ready=true;openPg();pg.mode='online';pg.me=1;pg.first=0;pgNew();netPub({t:'join',name:myName()});
+net.ready=true;openPg();pg.mode='online';pg.me=1;pg.first=0;pgNew();netPub({t:'join',pv:3,name:myName()});
 }
 function netOn(d){
 if(d.t==='join'&&net.role==='host'&&!net.ready){state.match.names[1]=cleanName(d.name,'Ospite');net.ready=true;pg.mode='online';pg.me=0;pg.first=0;pgNew();save();render();toast('🌐 '+state.match.names[1]+' è entrato')}
@@ -1047,20 +1048,20 @@ N2.pub=function(o){if(!N2.code)return Promise.resolve(false);const msg=Object.as
    mentre l'host passa a WhatsApp per invitare, l'ospite non scopriva mai
    la stanza ("Stanza non trovata"). Ora si ripubblica finche' si aspetta,
    a ogni ritorno in primo piano e quando un ospite cerca (seek2). */
-N2.announce=function(){if(N2.on&&N2.role==='host'&&!N2.started)N2.pub({t:'hi2',pv:2,game:N2.game,seats:N2.seats,goal:state.match?state.match.goal:0,host:N2.names[0]})};
+N2.announce=function(){if(N2.on&&N2.role==='host'&&!N2.started)N2.pub({t:'hi2',pv:3,game:N2.game,seats:N2.seats,goal:state.match?state.match.goal:0,host:N2.names[0]})};
 N2.saveRoom=function(){try{if(N2.on&&N2.role==='host'&&!N2.started)localStorage.setItem('scorely_room',JSON.stringify({code:N2.code,game:N2.game,seats:N2.seats,uid:N2.uid,names:N2.names,cpu:N2.cpu,uids:N2.uids,goal:state.match?state.match.goal:0,ts:Date.now()}));else localStorage.removeItem('scorely_room')}catch(e){}};
 N2.badge=()=>!N2.on?'':N2.hostLeft?'⚪':N2.conn===false?'🟡':'🟢';
 N2.humans=()=>N2.cpu.filter(c=>!c).length;
 N2.roster=()=>Array.from({length:N2.seats},(_,i)=>{const u=Object.keys(N2.uids).find(k=>N2.uids[k]===i)||'';return{u,name:N2.names[i]||'',pk:i===0?N2.myPub:(N2.pubKeys[u]||'')}});
 N2.discCancel=function(){try{N2.discEs&&N2.discEs.close()}catch(e){}N2.discEs=null;clearTimeout(N2.seekTimer);clearInterval(N2.seekTimer);N2.seekTimer=null};
-N2.discover=function(code){N2.discCancel();const es=new EventSource(NTFY+secTopic('m',code)+'/sse?since=latest');N2.discEs=es;
+N2.discover=function(code){N2.discCancel();const es=secSub('m',code);N2.discEs=es;
 N2.seekUid=n2uid();let seekN=0;const seek=()=>{secPost('m',code,{u:N2.seekUid,n:Date.now()%1000000000,t:'seek2'});seekN++;N2.seekTimer=setTimeout(seek,Math.min(60000,8000*Math.pow(2,Math.min(seekN,3))))};
 seek();
-secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;
+secOn(es,async e=>{const p=await parseMsg(e,'m',code);if(!p)return;const d=p.d;
 if(d.t!=='hi2'||N2.on||!isUid(d.u)||!validSeq(d.n))return;
 if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;
 const g=N2GAMES[d.game];if(!g||!Number.isInteger(d.seats)||d.seats<g.min||d.seats>g.max)return;
-if(d.pv!==2)toast('⚠️ Versioni diverse: ricaricate entrambi la pagina e riprovate');d.host=cleanName(d.host,'Host');d.goal=finiteNum(d.goal,0,100000)?d.goal:0;
+if(d.pv!==3)toast('⚠️ Versioni diverse: ricaricate entrambi la pagina e riprovate');d.host=cleanName(d.host,'Host');d.goal=finiteNum(d.goal,0,100000)?d.goal:0;
 N2.discEs=null;N2.guestJoin(d,code,es)});};
 N2.host=function(n,sv){
 const s=getSport(pg.game),oldGoal=state.match?state.match.goal:0;
@@ -1070,9 +1071,9 @@ N2.cpu=sv&&Array.isArray(sv.cpu)&&sv.cpu.length===n?sv.cpu.slice():Array.from({l
 state.setup={sportId:s.id,goal:oldGoal||(s.goals||[])[0]||0,players:n,play:'play',setsToWin:2,target:11};
 state.match=createMatch(s,state.setup);state.match.names=N2.names.map((x,i)=>x||'Computer '+(i+1));
 state.screen='match';state.sheet=false;save();render();
-const code=N2.code;const es=new EventSource(NTFY+secTopic('m',code)+'/sse?since=latest');N2.es=es;
+const code=N2.code;const es=secSub('m',code);N2.es=es;
 es.onopen=()=>{N2.conn=true;pgDraw()};es.onerror=()=>{N2.conn=false;pgDraw()};
-secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;if(!isUid(d.u)||d.u===N2.uid||!validSeq(d.n)||!['join2','act','sync2','bye2','emo','seek2','rematch2'].includes(d.t))return;const k=d.u+d.n;if(N2.seen[k])return;
+secOn(es,async e=>{const p=await parseMsg(e,'m',code);if(!p)return;const d=p.d;if(!isUid(d.u)||d.u===N2.uid||!validSeq(d.n)||!['join2','act','sync2','bye2','emo','seek2','rematch2'].includes(d.t))return;const k=d.u+d.n;if(N2.seen[k])return;
 if(d.t==='join2'){if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;if(N2.pubKeys[d.u]&&N2.pubKeys[d.u]!==d.pk)return;N2.pubKeys[d.u]=d.pk}
 else if(d.t!=='seek2'&&!(await secVerifyRaw(N2.pubKeys[d.u],p.raw,p.sig)))return;
 N2.seen[k]=1;N2.lastSeen=N2.lastSeen||{};N2.lastSeen[d.u]=Date.now();N2.hostOn(d)});
@@ -1133,13 +1134,13 @@ const s=getSport(hi.game);state.setup={sportId:hi.game,goal:hi.goal||(s.goals||[
 state.match=createMatch(s,state.setup);state.match.names=N2.rosterNames.map(x=>x||'…');
 state.screen='match';state.sheet=false;save();render();openPg();pg.mode='online';pg.me=0;N2.es=es;
 es.onopen=()=>{N2.conn=true;pgDraw()};es.onerror=()=>{N2.conn=false;pgDraw()};
-secOn(es,async e=>{const p=await parseNtfy(e,'m',code);if(!p)return;const d=p.d;if(!isUid(d.u)||d.u===N2.uid||!validSeq(d.n)||!['roster2','full2','start2','bye2','emo','hi2'].includes(d.t))return;if(p.ev.time&&p.ev.time*1000<N2.joinAt-3000)return;const k=d.u+d.n;if(N2.seen[k])return;
+secOn(es,async e=>{const p=await parseMsg(e,'m',code);if(!p)return;const d=p.d;if(!isUid(d.u)||d.u===N2.uid||!validSeq(d.n)||!['roster2','full2','start2','bye2','emo','hi2'].includes(d.t))return;if(p.ev.time&&p.ev.time*1000<N2.joinAt-3000)return;const k=d.u+d.n;if(N2.seen[k])return;
 if(d.u===N2.hostUid){if(!(await secVerifyRaw(N2.hostPub,p.raw,p.sig)))return}
 else if(d.t==='emo'){if(!(await secVerifyRaw(N2.pubKeys[d.u],p.raw,p.sig)))return}
 else return;
 N2.seen[k]=1;if(d.u===N2.hostUid)N2.lastHostAt=Date.now();N2.guestOn(d)});
-const esS=new EventSource(NTFY+secTopic('s',code)+'/sse?since=latest');N2.esS=esS;
-secOn(esS,async e=>{const p=await parseNtfy(e,'s',code);if(!p)return;const d=p.d;if(d.t!=='v2'||!N2.started)return;if(!(await secVerifyRaw(N2.hostPub,p.raw,p.sig)))return;
+const esS=secSub('s',code);N2.esS=esS;
+secOn(esS,async e=>{const p=await parseMsg(e,'s',code);if(!p)return;const d=p.d;if(d.t!=='v2'||!N2.started)return;if(!(await secVerifyRaw(N2.hostPub,p.raw,p.sig)))return;
 const priv=d.one!==undefined?(d.one===N2.seat?d.v:null):(d.p&&typeof d.p==='object'?d.p[N2.seat]:null);
 if(!priv||typeof priv!=='object'||!d.sh||typeof d.sh!=='object')return;
 if(!Array.isArray(d.sh.n)||d.sh.n.length!==N2.seats||!Array.isArray(d.sh.sc)||d.sh.sc.length!==N2.seats)return;
@@ -1149,8 +1150,8 @@ if(Number.isInteger(d.sh.seq)){if(d.sh.seq<=(N2.lastViewSeq||0))return;N2.lastVi
 if(typeof d.sh.msg!=='string')d.sh.msg='';else d.sh.msg=d.sh.msg.slice(0,300);
 d.sh.n=d.sh.n.map((n,i)=>cleanName(n,'Giocatore '+(i+1)));
 try{n2apply(d.sh,priv)}catch(_){}});
-saveLastRoom(code,hi.game);N2.pub({t:'join2',pv:2,name:myName()});
-const joinRetry=()=>{if(!N2.on||N2.role!=='guest'||N2.seatKnown||N2.started){N2.joinTimer=null;return}if(Date.now()-N2.joinAt>90000){N2.joinTimer=null;toast('La stanza non risponde: ricaricate entrambi la pagina o cambiate rete e riprovate');N2.close();closePg();state.screen='home';render();return}N2.joinTries++;N2.pub({t:'join2',pv:2,name:myName()});N2.joinTimer=setTimeout(joinRetry,Math.min(20000,3000*Math.pow(2,Math.min(N2.joinTries,3))))};N2.joinTimer=setTimeout(joinRetry,3000);
+saveLastRoom(code,hi.game);N2.pub({t:'join2',pv:3,name:myName()});
+const joinRetry=()=>{if(!N2.on||N2.role!=='guest'||N2.seatKnown||N2.started){N2.joinTimer=null;return}if(Date.now()-N2.joinAt>90000){N2.joinTimer=null;toast('La stanza non risponde: ricaricate entrambi la pagina o cambiate rete e riprovate');N2.close();closePg();state.screen='home';render();return}N2.joinTries++;N2.pub({t:'join2',pv:3,name:myName()});N2.joinTimer=setTimeout(joinRetry,Math.min(20000,3000*Math.pow(2,Math.min(N2.joinTries,3))))};N2.joinTimer=setTimeout(joinRetry,3000);
 pgDraw();toast('🌐 Entrato nella stanza '+code);SFX.join();musStart();
 };
 N2.guestOn=function(d){

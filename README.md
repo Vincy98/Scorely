@@ -23,7 +23,7 @@
 
 ## Tecnologia
 
-`index.html` con la logica dei giochi, `app.css` con gli stili e `giochi.js` con i nuovi giochi, `sec.js` con la sicurezza delle stanze online, più manifest e service worker per l'uso offline. Le stanze online comunicano tramite [ntfy.sh](https://ntfy.sh) con messaggi cifrati AES-GCM e firmati ECDSA; nessun server proprio e nessun dato personale raccolto. Controlli automatici: `node tests/run.mjs` e `node tests/ng-harness.mjs`.
+`index.html` con la logica dei giochi, `app.css` con gli stili e `giochi.js` con i nuovi giochi, `sec.js` con la sicurezza delle stanze online, più manifest e service worker per l'uso offline. Le stanze online comunicano tramite MQTT pubblico su WebSocket (broker EMQX, nessun account) con messaggi cifrati AES-GCM e firmati ECDSA; nessun server proprio e nessun dato personale raccolto. (ntfy.sh dal 16/12/2026 blocca la pubblicazione dalle pagine web, quindi non è più utilizzabile.) Controlli automatici: `node tests/run.mjs` e `node tests/ng-harness.mjs`.
 
 ---
 
