@@ -1,5 +1,5 @@
 /* Scorely service worker: app shell offline, aggiornamenti automatici. */
-const CACHE = 'scorely-v8';
+const CACHE = 'scorely-v9';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './app.css', './sec.js', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 SHELL.push('./giochi.js');
@@ -24,7 +24,7 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // ntfy e servizi esterni: sempre rete
+  if (url.origin !== self.location.origin) return; // broker MQTT e servizi esterni: sempre rete
 
   if (req.mode === 'navigate') {
     // Pagina: prima la rete (versione nuova), offline la copia salvata.
