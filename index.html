@@ -472,7 +472,7 @@ if(a==='vars'){toast('Solo l’host cambia le varianti');return}
 switch(a){
 case 'noop':break;
 case 'roomRecent':{const r=lastRoom();if(r)netJoin(r.code);break}
-case 'n2sync':if(N2.on&&N2.role==='guest'){N2.pub({t:N2.started?'sync2':'join2',name:myName()});toast('🔄 Rientro richiesto: sincronizzo…')}break;
+case 'n2sync':if(N2.on&&N2.role==='guest'){N2.pub({t:N2.started?'sync2':'join2',force:1,name:myName()});toast('🔄 Rientro richiesto: sincronizzo…')}break;
 case 'scrollTo':{const t=document.getElementById(el.dataset.v);if(t)t.scrollIntoView({behavior:'smooth',block:'start'});break}
 case 'home':state.screen='home';state.sheet=false;save();render();break;
 case 'open':openSport(id);break;
@@ -945,7 +945,7 @@ if(firstLook||pg._tpKey===key){pg._tpKey=key;return}
 pg._tpKey=key;turnPop(txt,sub);
 }
 /* ONLINE 2P */
-const net={es:null,code:'',role:'',seq:0,seen:{},ready:false,conn:true,left:false,myKey:null,myPub:'',peerPub:'',keyReady:null};
+const net={es:null,code:'',role:'',seq:0,seen:{},ready:false,conn:true,left:false,myKey:null,myPub:'',peerPub:'',keyReady:null,hiTimer:null};
 const ONLINE={tris:1,forza4:1,dama:1,scacchi:1,othello:1};
 const savedName=()=>{try{return (localStorage.getItem('scorely_name')||'').trim().slice(0,20)}catch(e){return ''}};
 const AVATARS=['🦊','🐺','🦁','🐯','🐼','🐸','🦉','🐙','🦄','🐲','🤖','👾','🎩','🕶️','👑','🔥','⚡','🍀','🎲','🃏'];
@@ -964,15 +964,16 @@ const netReact=()=>(pg.mode==='online'&&(net.ready||(N2.on&&N2.started))&&!net.l
 const netMakeKey=()=>{net.myKey=null;net.myPub='';net.peerPub='';net.keyReady=secKeyPair().then(k=>{net.myKey=k.priv;net.myPub=k.pub}).catch(()=>{toast('⚠️ Questo browser non supporta le stanze cifrate: aggiorna Safari/Chrome')});return net.keyReady};
 function netPub(o){if(!net.code)return;const msg=Object.assign({r:net.role,n:++net.seq},o);if(o.t==='hello'||o.t==='join')msg.pk=net.myPub;(net.keyReady||Promise.resolve()).then(()=>{if(o.t==='hello'||o.t==='join')msg.pk=net.myPub;secPost('g',net.code,msg,net.myKey)})}
 function netSub(fn){
-const code=net.code;const es=new EventSource(NTFY+secTopic('g',code)+'/sse?since=all');net.es=es;
+const code=net.code;const es=new EventSource(NTFY+secTopic('g',code)+'/sse?since=latest');net.es=es;
 es.onopen=()=>{net.conn=true;if(document.getElementById('pg'))pgDraw()};
 es.onerror=()=>{net.conn=false;if(document.getElementById('pg'))pgDraw()};
-secOn(es,async e=>{const p=await parseNtfy(e,'g',code);if(!p)return;const d=p.d;if(!['host','guest'].includes(d.r)||d.r===net.role||!validSeq(d.n)||!['hello','join','mv','new','emo','bye'].includes(d.t))return;const k=d.r+d.n;if(net.seen[k])return;
+secOn(es,async e=>{const p=await parseNtfy(e,'g',code);if(!p)return;const d=p.d;if(!['host','guest'].includes(d.r)||d.r===net.role||!validSeq(d.n)||!['hello','join','mv','new','emo','bye','seek'].includes(d.t))return;
+if(d.t==='seek'){if(net.role==='host'&&!net.ready&&state.match)netPub({t:'hello',sportId:state.match.sportId,name:state.match.names[0],goal:state.match.goal});return}const k=d.r+d.n;if(net.seen[k])return;
 if(d.t==='hello'||d.t==='join'){if(!d.pk||!(await secVerifyRaw(d.pk,p.raw,p.sig)))return;if(net.peerPub&&net.peerPub!==d.pk)return;net.peerPub=d.pk}
 else if(!(await secVerifyRaw(net.peerPub,p.raw,p.sig)))return;
 net.seen[k]=1;fn(d)});
 }
-function closeNet(){if(net.code&&net.ready)netPub({t:'bye'});try{net.es&&net.es.close()}catch(e){}net.es=null;net.code='';net.role='';net.ready=false;net.seq=0;net.seen={};net.conn=true;net.left=false}
+function closeNet(){clearInterval(net.hiTimer);net.hiTimer=null;clearTimeout(net.seekTimer);net.seekTimer=null;if(net.code&&net.ready)netPub({t:'bye'});try{net.es&&net.es.close()}catch(e){}net.es=null;net.code='';net.role='';net.ready=false;net.seq=0;net.seen={};net.conn=true;net.left=false}
 if(typeof addEventListener==='function'){
 addEventListener('pagehide',e=>{
 if(e&&e.persisted)return; /* in bfcache: tornera', non e' un abbandono */
@@ -1012,13 +1013,13 @@ state.screen='match';state.sheet=false;save();render();
 N2.on=true;N2.role='host';N2.started=false;N2.game=id;N2.seats=n;pg.game=id;
 openPg();pg.mode='online';pg.me=0;N2.host(n);
 }
-function netHost(){const m=state.match;if(!m||!ONLINE[m.sportId])return;closeNet();netMakeKey();net.code=newCode();net.role='host';net.ready=false;pg.me=0;pg.msg='In attesa dell’avversario…';saveLastRoom(net.code,m.sportId);netSub(netOn);netPub({t:'hello',sportId:m.sportId,name:m.names[0],goal:m.goal});pgDraw()}
+function netHost(){const m=state.match;if(!m||!ONLINE[m.sportId])return;closeNet();netMakeKey();net.code=newCode();net.role='host';net.ready=false;pg.me=0;pg.msg='In attesa dell’avversario…';saveLastRoom(net.code,m.sportId);netSub(netOn);const hello=()=>{if(net.role==='host'&&!net.ready)netPub({t:'hello',sportId:m.sportId,name:m.names[0],goal:m.goal})};hello();clearInterval(net.hiTimer);net.hiTimer=setInterval(hello,60000);pgDraw()}
 function netJoin(raw){
 const code=cleanCode(raw);if(!code){alert('Il codice ha 10 caratteri.');return}
 if(N2.on||N2.prep)N2.close();
 closeNet();netMakeKey();net.code=code;net.role='guest';
 netSub(d=>{if(d.t==='hello'&&!net.ready){N2.discCancel();startGuest(d)}else netOn(d)});
-N2.discover(code);toast('Cerco la stanza…');
+N2.discover(code);toast('Cerco la stanza…');let skN=0;const sk=()=>{if(net.ready||net.code!==code||N2.on)return;secPost('g',code,{r:'guest',n:Date.now()%1000000000,t:'seek'});skN++;net.seekTimer=setTimeout(sk,Math.min(60000,8000*Math.pow(2,Math.min(skN,3))))};sk();
 pgST(()=>{if(net.code===code&&!net.ready&&!N2.on){toast('Stanza non trovata: ricaricate entrambi la pagina, controllate la rete e riprovate');closeNet();N2.discCancel()}},45000);
 }
 function startGuest(d){
@@ -1098,7 +1099,7 @@ if(d.a==='ykPick'&&!YC.some(c=>c[0]===d.v))return;
 if(d.a==='unColor'&&(!Number.isInteger(d.i)||d.i<0||d.i>3))return;
 n2dispatch(d,s)}
 else if(d.t==='rematch2'){if(N2.uids[d.u]!==undefined&&N2.started){toast('🔁 Rivincita!');N2.ended=false;pgNew()}}
-else if(d.t==='sync2'){if(N2.uids[d.u]!==undefined)N2.queueView(true)}
+else if(d.t==='sync2'){if(N2.uids[d.u]!==undefined)N2.queueView(d.force?2:true)}
 else if(d.t==='bye2'){
 const s=N2.uids[d.u];if(s===undefined)return;
 if(N2.started){N2.cpu[s]=true;N2.names[s]=N2.names[s].replace(' 🤖','')+' 🤖';state.match.names[s]=N2.names[s];toast(N2.names[s]+' · continua il computer');
@@ -1186,7 +1187,7 @@ N2.queueView=function(force){
 if(!N2.on||N2.role!=='host'||!N2.started)return;clearTimeout(N2.qt);
 N2.qt=setTimeout(()=>{
 if(!N2.started||!N2.on)return;const v=n2views(),j=JSON.stringify(v);
-if(!force&&j===N2.lastHash)return;N2.lastHash=j;
+if(j===N2.lastHash&&force!==2&&(!force||Date.now()-(N2.lastViewSentAt||0)<15000))return;N2.lastHash=j;N2.lastViewSentAt=Date.now();
 N2.viewSeq=(N2.viewSeq||0)+1;v.sh.seq=N2.viewSeq;
 const body=JSON.stringify({t:'v2',sh:v.sh,p:v.p});
 if(body.length<=2000)secPost('s',N2.code,{t:'v2',sh:v.sh,p:v.p},N2.myKey);
@@ -1325,9 +1326,9 @@ if(N2.on&&N2.role==='host'&&N2.started)N2.queueView(true);
 }
 const N2_SEND={scopa:{scTap:1,scPick:1},cirulla:{scTap:1,scPick:1},scopone:{scTap:1,scPick:1},backgammon:{bgRoll:1,bgPoint:1},skyjo:{sjDeck:1,sjDisc:1,sjCell:1,sjDiscard:1},briscola:{bsTap:1},tressette:{bsTap:1},scala40:{skDeck:1,skDisc:1,skCala:1,skDump:1,skMeld:1},ramino:{skDeck:1,skDisc:1,skCala:1,skDump:1,skMeld:1},poker:{pkAct:1},domino:{dtTap:1,dtSide:1,dtDeck:1,dtPass:1,dtDrop:1},uno:{unTap:1,unColor:1,unDeck:1,unCall:1,unSwap:1},cuori:{hsTap:1,hsPass:1},tombola:{tbPause:1},yahtzee:{ykRoll:1,ykHold:1,ykPick:1},arrabbiare:{ldRoll:1,ldPeg:1},blackjack:{bjChip:1,bjDeal:1,bjAct:1,bjNext:1},settemezzo:{smBet:1,smDeal:1,smHit:1,smStand:1,smNext:1},baccarat:{bcChip:1,bcChoice:1,bcDeal:1,bcNext:1},rubamazzetto:{rmTap:1},memory:{mmTap:1}};
 setInterval(()=>{
-if(N2.on&&N2.role==='guest'&&N2.seatKnown&&!N2.hostLeft&&Date.now()-N2.lastViewAt>5000){N2.lastViewAt=Date.now();N2.pub({t:'sync2'})}
+if(N2.on&&N2.role==='guest'&&N2.seatKnown&&!N2.hostLeft&&Date.now()-N2.lastViewAt>45000){N2.lastViewAt=Date.now();N2.pub({t:'sync2'})}
 if(N2.on&&N2.role==='host'&&N2.started&&N2.lastSeen){Object.keys(N2.uids).forEach(u=>{const st=N2.uids[u];
-if(st>0&&!N2.cpu[st]&&N2.lastSeen[u]&&Date.now()-N2.lastSeen[u]>30000){
+if(st>0&&!N2.cpu[st]&&N2.lastSeen[u]&&Date.now()-N2.lastSeen[u]>120000){
 N2.cpu[st]=true;N2.names[st]=N2.names[st].replace(' 🤖','')+' 🤖';state.match.names[st]=N2.names[st];
 toast(N2.names[st]+' · continua il computer');N2.kickPhases();N2.kick();
 N2.pub({t:'roster2',roster:N2.roster(),seats:N2.seats,started:true});pgDraw()}})}

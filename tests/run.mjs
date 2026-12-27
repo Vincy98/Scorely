@@ -41,7 +41,12 @@ ok('fix online chunking ntfy',html.includes('secChunkSplit')&&html.includes('sec
 ok('ntfy 429 visibile e stop invii',html.includes('secBlockedUntil')&&html.includes('Limite messaggi online raggiunto'));
 ok('seek/join con backoff anti-quota',html.includes('seekN')&&html.includes('joinRetry'));
 ok('discover senza replay since=all',!html.includes("secTopic('m',code)+'/sse?since=all'"));
-ok('cache codice network-first v7',sw.includes('scorely-v7')&&sw.includes('versioni diverse'));
+ok('cache codice network-first v8',sw.includes('scorely-v8')&&sw.includes('versioni diverse'));
+ok('nessun replay since=all in nessun topic',!html.includes('since=all'));
+ok('sync ospite raro anti-quota (45s)',html.includes('Date.now()-N2.lastViewAt>45000'));
+ok('takeover CPU solo dopo 120s di silenzio',html.includes('Date.now()-N2.lastSeen[u]>120000'));
+ok('vista host deduplicata se invariata',html.includes('N2.lastViewSentAt')&&html.includes('force!==2'));
+ok('host 2P riannuncia stanza in attesa',html.includes('net.hiTimer=setInterval(hello,60000)'));
 ok('segnapunti sport nuovi',html.includes("'bowling'")&&html.includes("'golf'")&&html.includes("'rugby'"));
 // Sicurezza stanze: funzioni reali estratte, WebCrypto di Node
 const secBlock=grab(/\/\*SEC-BEGIN\*\/([\s\S]*?)\/\*SEC-END\*\//);
